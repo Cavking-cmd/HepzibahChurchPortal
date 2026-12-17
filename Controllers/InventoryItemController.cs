@@ -55,6 +55,24 @@ namespace ChurchPortal.Controllers
             return BadRequest(result);
         }
 
+        /// <summary>Adds units to (or takes units off) an existing record, e.g. 20 more chairs.</summary>
+        [Authorize(Roles = "AccountsAdmin,Admin,InventoryOfficer")]
+        [HttpPost("{id}/adjust")]
+        public async Task<IActionResult> Adjust(Guid id, [FromBody] AdjustInventoryQuantityModel model)
+        {
+            var result = await _inventoryItemService.AdjustQuantityAsync(id, model, CurrentUserId);
+            return result.Status ? Ok(result) : BadRequest(result);
+        }
+
+        /// <summary>Combines duplicate records into one, adding their quantities together.</summary>
+        [Authorize(Roles = "AccountsAdmin,Admin,InventoryOfficer")]
+        [HttpPost("merge")]
+        public async Task<IActionResult> Merge([FromBody] MergeInventoryItemsModel model)
+        {
+            var result = await _inventoryItemService.MergeAsync(model, CurrentUserId);
+            return result.Status ? Ok(result) : BadRequest(result);
+        }
+
         [Authorize(Roles = "AccountsAdmin,Admin,InventoryOfficer")]
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)

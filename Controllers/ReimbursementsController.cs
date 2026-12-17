@@ -18,7 +18,7 @@ namespace ChurchPortal.Controllers
     // Every role except AttendanceOfficer can submit and track their own requests.
     // The Inventory Officer also uses this controller to verify physical items.
     // Seeing other people's requests and acting on them is limited to Accounts staff in the service.
-    [Authorize(Roles = "ChurchMember,AccountsOfficer,AccountsAdmin,Admin,FellowshipLeader,InventoryOfficer")]
+    [Authorize(Roles = "ChurchMember,AccountsOfficer,AccountsAdmin,Admin,FellowshipOfficer,FellowshipAdmin,InventoryOfficer")]
     public class ReimbursementsController : ControllerBase
     {
         private readonly IReimbursementService _reimbursementService;

@@ -33,6 +33,8 @@ namespace ChurchPortal.Core.Dtos.Request
         public required string MinisterInCharge { get; set; }
         public DateTime RequestDate { get; set; }
         public string? Remarks { get; set; }
+        /// <summary>Where to send the money by e-Transfer. Empty uses the member's saved one.</summary>
+        public string? ETransferEmail { get; set; }
         public List<ReimbursementItemRequestModel> Items { get; set; } = [];
         public List<ReimbursementReceiptUploadModel> Receipts { get; set; } = [];
     }
@@ -181,6 +183,7 @@ namespace ChurchPortal.Core.Dtos.Request
         public string? OverBudgetJustification { get; set; }
         public bool InventoryOverride { get; set; }
         public string? InventoryOverrideReason { get; set; }
+        public string? ETransferEmail { get; set; }
 
         /// <summary>Physical items still waiting for the Inventory Officer.</summary>
         public int PendingVerificationCount { get; set; }
@@ -214,7 +217,10 @@ namespace ChurchPortal.Core.Dtos.Request
     public class VerifyReimbursementItemModel
     {
         public required string ItemName { get; set; }
-        public required string Category { get; set; }
+        /// <summary>Where the item is filed in inventory, e.g. Furniture → Chairs.</summary>
+        public Guid? SubCategoryId { get; set; }
+        /// <summary>Ignored; the category comes from the sub-category.</summary>
+        public string? Category { get; set; }
         public int Quantity { get; set; } = 1;
         public required string Location { get; set; }
         public ItemCondition Condition { get; set; } = ItemCondition.Good;

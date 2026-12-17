@@ -28,6 +28,22 @@ namespace ChurchPortal.Repositories.Implementattions
                 .ToListAsync();
         }
 
+        public IQueryable<FellowshipAttendance> QueryRecords() =>
+            _context.Set<FellowshipAttendance>()
+                .AsNoTracking()
+                .Where(a => !a.IsDeleted);
+
+        public Task<bool> ExistsOnDateAsync(Guid centerId, DateTime date, Guid? exceptId)
+        {
+            var start = DateTime.SpecifyKind(date.Date, DateTimeKind.Utc);
+            var end = start.AddDays(1);
+            return _context.Set<FellowshipAttendance>().AnyAsync(a =>
+                !a.IsDeleted &&
+                a.FellowshipCenterId == centerId &&
+                a.Date >= start && a.Date < end &&
+                (exceptId == null || a.Id != exceptId));
+        }
+
         public Task<FellowshipAttendance?> GetByIdWithCenterAsync(Guid id)
         {
             return _context.Set<FellowshipAttendance>()

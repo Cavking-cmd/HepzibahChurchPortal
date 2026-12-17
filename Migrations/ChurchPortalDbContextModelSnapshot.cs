@@ -208,6 +208,9 @@ namespace ChurchPortal.Migrations
                     b.Property<int>("NewConverts")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Total")
                         .HasColumnType("integer");
 
@@ -216,7 +219,9 @@ namespace ChurchPortal.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FellowshipCenterId");
+                    b.HasIndex("Date");
+
+                    b.HasIndex("FellowshipCenterId", "Date");
 
                     b.ToTable("FellowshipAttendances");
                 });
@@ -227,15 +232,26 @@ namespace ChurchPortal.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Area")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("CenterName")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Description")
                         .HasColumnType("text");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -248,9 +264,69 @@ namespace ChurchPortal.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("OfficerAssignedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("OfficerUserId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
+                    b.HasIndex("OfficerUserId")
+                        .IsUnique()
+                        .HasFilter("\"OfficerUserId\" IS NOT NULL AND \"IsDeleted\" = false");
+
                     b.ToTable("FellowshipCenters");
+                });
+
+            modelBuilder.Entity("ChurchPortal.Core.Entities.InventoryCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("InventoryCategories");
                 });
 
             modelBuilder.Entity("ChurchPortal.Core.Entities.InventoryItem", b =>
@@ -258,6 +334,10 @@ namespace ChurchPortal.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AssetTag")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<string>("Category")
                         .IsRequired()
@@ -300,12 +380,73 @@ namespace ChurchPortal.Migrations
                     b.Property<string>("SerialNumber")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("SubCategoryId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("Value")
                         .HasColumnType("numeric");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssetTag")
+                        .IsUnique();
+
+                    b.HasIndex("SubCategoryId");
+
                     b.ToTable("InventoryItems");
+                });
+
+            modelBuilder.Entity("ChurchPortal.Core.Entities.InventorySubCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId", "Code")
+                        .IsUnique();
+
+                    b.HasIndex("CategoryId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("InventorySubCategories");
                 });
 
             modelBuilder.Entity("ChurchPortal.Core.Entities.Notification", b =>
@@ -455,12 +596,18 @@ namespace ChurchPortal.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("InventoryItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<string>("ItemName")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("ItemType")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("Pst")
                         .HasPrecision(18, 2)
@@ -489,9 +636,28 @@ namespace ChurchPortal.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("VerificationNotes")
+                        .HasColumnType("text");
+
+                    b.Property<int>("VerificationStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("VerifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VerifiedByName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("VerifiedDate")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
+                    b.HasIndex("InventoryItemId");
+
                     b.HasIndex("ReimbursementRequestId");
+
+                    b.HasIndex("VerificationStatus");
 
                     b.ToTable("ReimbursementItems");
                 });
@@ -584,6 +750,10 @@ namespace ChurchPortal.Migrations
                     b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ETransferEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<string>("FinanceNotes")
                         .HasColumnType("text");
 
@@ -596,6 +766,12 @@ namespace ChurchPortal.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("InfoRequestNotes")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("InventoryOverride")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("InventoryOverrideReason")
                         .HasColumnType("text");
 
                     b.Property<bool>("IsDeleted")
@@ -739,7 +915,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("11111111-1111-1111-1111-111111111111"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7889),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2677),
                             Description = "Full access to church records, excluding Accounts Payable",
                             IsDeleted = false,
                             Name = "Admin"
@@ -747,7 +923,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("22222222-2222-2222-2222-222222222222"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7892),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2681),
                             Description = "Manages Services and Attendance records",
                             IsDeleted = false,
                             Name = "AttendanceOfficer"
@@ -755,15 +931,23 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("33333333-3333-3333-3333-333333333333"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7894),
-                            Description = "Manages FellowshipCenters and FellowshipAttendance records",
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2682),
+                            Description = "Records weekly attendance for the one House Fellowship centre assigned to them",
                             IsDeleted = false,
-                            Name = "FellowshipLeader"
+                            Name = "FellowshipOfficer"
+                        },
+                        new
+                        {
+                            Id = new Guid("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2692),
+                            Description = "Oversees all House Fellowship centres: officer assignments, attendance and reports",
+                            IsDeleted = false,
+                            Name = "FellowshipAdmin"
                         },
                         new
                         {
                             Id = new Guid("44444444-4444-4444-4444-444444444444"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7895),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2693),
                             Description = "Manages InventoryItem records",
                             IsDeleted = false,
                             Name = "InventoryOfficer"
@@ -771,7 +955,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("55555555-5555-5555-5555-555555555555"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7896),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2696),
                             Description = "Read-only access (retired)",
                             IsDeleted = false,
                             Name = "Viewer"
@@ -779,7 +963,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("66666666-6666-6666-6666-666666666666"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7897),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2698),
                             Description = "Submits and tracks personal reimbursement requests",
                             IsDeleted = false,
                             Name = "ChurchMember"
@@ -787,7 +971,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("77777777-7777-7777-7777-777777777777"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7898),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2700),
                             Description = "Reviews reimbursement requests and forwards them for final approval",
                             IsDeleted = false,
                             Name = "AccountsOfficer"
@@ -795,7 +979,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7903),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2701),
                             Description = "Full access to all church records and Accounts Payable, including final approval and payment confirmation",
                             IsDeleted = false,
                             Name = "AccountsAdmin"
@@ -803,7 +987,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 44, 871, DateTimeKind.Utc).AddTicks(7904),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 468, DateTimeKind.Utc).AddTicks(2702),
                             Description = "Retired. Pastors are now name records used on services, not a login role.",
                             IsDeleted = false,
                             Name = "Pastor"
@@ -869,6 +1053,10 @@ namespace ChurchPortal.Migrations
                     b.Property<string>("DisplayName")
                         .HasColumnType("text");
 
+                    b.Property<string>("ETransferEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
@@ -906,12 +1094,12 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("99999999-9999-9999-9999-999999999999"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 45, 61, DateTimeKind.Utc).AddTicks(4826),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 616, DateTimeKind.Utc).AddTicks(2671),
                             Email = "admin@churchportal.local",
                             EmailVerified = false,
                             IsDeleted = false,
                             IsSelfRegistered = false,
-                            Password = "$2a$11$omLcjPUFEEzivULTBob8jO.cns.heltGZulyV9RPGNue45obTVa6m"
+                            Password = "$2a$11$hBkThi9mBgrzyqiN.Z4wgeJExW.epxra.yRYSUVsNotUf8vWjbxHi"
                         });
                 });
 
@@ -987,7 +1175,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("88888888-8888-8888-8888-888888888888"),
-                            CreatedDate = new DateTime(2026, 10, 28, 1, 34, 45, 61, DateTimeKind.Utc).AddTicks(4904),
+                            CreatedDate = new DateTime(2026, 12, 17, 17, 22, 3, 616, DateTimeKind.Utc).AddTicks(2835),
                             IsDeleted = false,
                             RoleId = new Guid("11111111-1111-1111-1111-111111111111"),
                             UserId = new Guid("99999999-9999-9999-9999-999999999999")
@@ -1016,6 +1204,37 @@ namespace ChurchPortal.Migrations
                     b.Navigation("FellowshipCenter");
                 });
 
+            modelBuilder.Entity("ChurchPortal.Core.Entities.FellowshipCenter", b =>
+                {
+                    b.HasOne("ChurchPortal.Core.Entities.User", "OfficerUser")
+                        .WithMany()
+                        .HasForeignKey("OfficerUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("OfficerUser");
+                });
+
+            modelBuilder.Entity("ChurchPortal.Core.Entities.InventoryItem", b =>
+                {
+                    b.HasOne("ChurchPortal.Core.Entities.InventorySubCategory", "SubCategory")
+                        .WithMany("Items")
+                        .HasForeignKey("SubCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("SubCategory");
+                });
+
+            modelBuilder.Entity("ChurchPortal.Core.Entities.InventorySubCategory", b =>
+                {
+                    b.HasOne("ChurchPortal.Core.Entities.InventoryCategory", "Category")
+                        .WithMany("SubCategories")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
             modelBuilder.Entity("ChurchPortal.Core.Entities.ReimbursementHistory", b =>
                 {
                     b.HasOne("ChurchPortal.Core.Entities.ReimbursementRequest", "ReimbursementRequest")
@@ -1029,11 +1248,18 @@ namespace ChurchPortal.Migrations
 
             modelBuilder.Entity("ChurchPortal.Core.Entities.ReimbursementItem", b =>
                 {
+                    b.HasOne("ChurchPortal.Core.Entities.InventoryItem", "InventoryItem")
+                        .WithMany()
+                        .HasForeignKey("InventoryItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ChurchPortal.Core.Entities.ReimbursementRequest", "ReimbursementRequest")
                         .WithMany("Items")
                         .HasForeignKey("ReimbursementRequestId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("InventoryItem");
 
                     b.Navigation("ReimbursementRequest");
                 });
@@ -1056,7 +1282,15 @@ namespace ChurchPortal.Migrations
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ChurchPortal.Core.Entities.User", "PayeeUser")
+                        .WithMany("Reimbursements")
+                        .HasForeignKey("PayeeUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("DepartmentRecord");
+
+                    b.Navigation("PayeeUser");
                 });
 
             modelBuilder.Entity("ChurchPortal.Core.Entities.Service", b =>
@@ -1109,6 +1343,16 @@ namespace ChurchPortal.Migrations
                     b.Navigation("FellowshipAttendances");
                 });
 
+            modelBuilder.Entity("ChurchPortal.Core.Entities.InventoryCategory", b =>
+                {
+                    b.Navigation("SubCategories");
+                });
+
+            modelBuilder.Entity("ChurchPortal.Core.Entities.InventorySubCategory", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("ChurchPortal.Core.Entities.Pastor", b =>
                 {
                     b.Navigation("Services");
@@ -1136,6 +1380,8 @@ namespace ChurchPortal.Migrations
             modelBuilder.Entity("ChurchPortal.Core.Entities.User", b =>
                 {
                     b.Navigation("Credentials");
+
+                    b.Navigation("Reimbursements");
 
                     b.Navigation("UserRoles");
                 });

@@ -131,6 +131,15 @@ namespace ChurchPortal.Controllers
             return BadRequest(result);
         }
 
+        /// <summary>The signed-in member's e-Transfer email for reimbursements.</summary>
+        [Authorize]
+        [HttpPut("etransfer-email")]
+        public async Task<IActionResult> UpdateETransferEmail([FromBody] UpdateETransferEmailRequest model)
+        {
+            var result = await _userService.UpdateETransferEmailAsync(CurrentUserId, model);
+            return result.Status ? Ok(result) : BadRequest(result);
+        }
+
         [Authorize]
         [HttpPut("email")]
         public async Task<IActionResult> UpdateEmail([FromBody] UpdateEmailRequest model)

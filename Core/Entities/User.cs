@@ -10,6 +10,12 @@ namespace ChurchPortal.Core.Entities
 
         public bool EmailVerified { get; set; }
 
+        /// <summary>
+        /// Where the member wants reimbursements sent by Interac e-Transfer. Saved in Settings and
+        /// pre-filled on each reimbursement request (which can use a different one).
+        /// </summary>
+        public string? ETransferEmail { get; set; }
+
         /// <summary>True for accounts created through the public sign-up page.</summary>
         public bool IsSelfRegistered { get; set; }
         public string? EmailVerificationToken { get; set; }

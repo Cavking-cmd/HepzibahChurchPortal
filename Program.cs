@@ -103,6 +103,7 @@ builder.Services.AddScoped<IServiceService, ServiceService>();
 builder.Services.AddScoped<IAttendanceService, AttendanceService>();
 builder.Services.AddScoped<IFellowshipCenterService, FellowshipCenterService>();
 builder.Services.AddScoped<IFellowshipAttendanceService, FellowshipAttendanceService>();
+builder.Services.AddScoped<IFellowshipManagementService, FellowshipManagementService>();
 builder.Services.AddScoped<IInventoryItemService, InventoryItemService>();
 builder.Services.AddScoped<IAttendanceReportService, AttendanceReportService>();
 builder.Services.AddScoped<IFellowshipReportService, FellowshipReportService>();
@@ -111,9 +112,11 @@ builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IReimbursementService, ReimbursementService>();
 builder.Services.AddScoped<IBudgetService, BudgetService>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();
+builder.Services.AddScoped<IInventoryCategoryService, InventoryCategoryService>();
 builder.Services.AddScoped<IPastorService, PastorService>();
 builder.Services.AddScoped<IFinancialReportService, FinancialReportService>();
 builder.Services.Configure<BudgetOptions>(builder.Configuration.GetSection("Budget"));
+builder.Services.Configure<ReimbursementOptions>(builder.Configuration.GetSection("Reimbursements"));
 
 // Public sign-up is the only anonymous write endpoint; slow down scripted abuse.
 builder.Services.AddRateLimiter(options =>
@@ -169,6 +172,7 @@ builder.Services.AddScoped<IUserCredentialRepository, UserCredentialRepository>(
 builder.Services.AddScoped<IReimbursementRepository, ReimbursementRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IDepartmentRepository, DepartmentRepository>();
+builder.Services.AddScoped<IInventoryCategoryRepository, InventoryCategoryRepository>();
 builder.Services.AddScoped<IPastorRepository, PastorRepository>();
 
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -190,8 +194,10 @@ using (var scope = app.Services.CreateScope())
         .GetRequiredService<ChurchPortalDbContext>();
 
     await InventorySeeder.SeedAsync(context);
+    await InventoryCategorySeeder.RunAsync(context, app.Logger);
+    await InventoryTagger.EnsureAsync(context, app.Logger);
     await UserSeeder.SeedAsync(context);
-    await FellowshipCenterSeeder.SeedAsync(context);
+    await FellowshipCenterSeeder.SeedAsync(context, app.Logger);
     await ReimbursementLegacyFixer.RunAsync(context, app.Logger);
 }
 

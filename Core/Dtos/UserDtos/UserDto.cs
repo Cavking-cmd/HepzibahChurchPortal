@@ -9,6 +9,8 @@ namespace ChurchPortal.Core.Dtos.UserDtos
         public string? DisplayName { get; set; }
         public string? AvatarBase64 { get; set; }
         public bool EmailVerified { get; set; }
+        /// <summary>Where this member's reimbursements are sent by e-Transfer.</summary>
+        public string? ETransferEmail { get; set; }
         public List<string> UserRoles { get; set; } = [];
     }
 
@@ -42,6 +44,12 @@ namespace ChurchPortal.Core.Dtos.UserDtos
         public string? Email { get; set; }
         public string? Password { get; set; }
         public string? ConfirmPassword { get; set; }
+    }
+
+    /// <summary>Sets (or clears, when empty) the member's e-Transfer email for reimbursements.</summary>
+    public class UpdateETransferEmailRequest
+    {
+        public string? ETransferEmail { get; set; }
     }
 
     public class UpdateProfileRequest

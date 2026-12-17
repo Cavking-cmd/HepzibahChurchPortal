@@ -2,89 +2,159 @@ namespace ChurchPortal.Services.Interfaces;
 using ChurchPortal.DataContext;
 using global::ChurchPortal.Core.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
-
+/// <summary>
+/// One-time import of the House Fellowship locations list ("House_Fellowship_Locations.docx",
+/// December 2026). It runs once (an audit-log marker records it), so later edits made in the
+/// portal are never overwritten.
+///
+/// Each address is matched to an existing centre by its house number and street, so centres that
+/// already have attendance keep their id, name and history. Addresses with no match become new
+/// centres. Existing centres that are not on the list are switched off (archived): they stay in
+/// the reports with all their history, but are not assigned officers or expected to submit.
+/// </summary>
 public static class FellowshipCenterSeeder
 {
-    private sealed record SeedCenter(string GridLetter, string CenterName, string LeaderName, string Location, string? Description);
+    private const string MarkerEntity = "FellowshipCenterImport";
+    private const string MarkerAction = "Import 2026-12-17";
 
-    private static readonly SeedCenter[] Centers =
+    /// <param name="Keys">Normalised fragments (letters and digits only) that identify an existing centre at this address.</param>
+    private sealed record Location(string Address, string Area, string Contact, string[] Keys);
+
+    private static readonly Location[] Locations =
     {
-        new("A", "131 Le Marie", "House Host", "131 Le Marie", "5:00PM fellowship meeting"),
-        new("B", "406 Munroe Avenue", "House Host", "406 Munroe Avenue", "5:00PM-6:00PM fellowship meeting"),
-        new("C", "668 Linden Avenue", "House Host", "668 Linden Avenue", "5:00PM-6:00PM fellowship meeting; meeting id: 74192820092; meeting password: 708wTF"),
-        new("D", "111-365 Thames Avenue", "House Host", "111-365 Thames Avenue", "5:00PM-6:00PM fellowship meeting; meeting id: 8115724434; meeting password: 841806"),
-        new("E", "399 Big bluestem Road", "House Host", "399 Big bluestem Road", "5:00PM-6:00PM fellowship meeting; meeting id: 3560854104; meeting password: 653054"),
-        new("F", "804 Wayoata Street", "House Host", "804 Wayoata Street", "5:00PM-6:00PM fellowship meeting; meeting id: 4059760495; meeting password: 029326"),
-        new("G", "Attridge Lane center", "House Host", "Attridge Lane", "6:00PM fellowship meeting; meeting id: 85264166493; meeting password: grace"),
-        new("H", "Attridge Lane Center", "House Host", "Attridge Lane", "4:00PM-5:00PM fellowship meeting; meeting id: 74161832393; meeting password: Es5eFz"),
-        new("I", "19 Brereton Road", "House Host", "19 Brereton Road", "5:00PM-6:00PM fellowship meeting"),
-        new("J", "28 Dr. Michael Grace lane", "House Host", "28 Dr. Michael Grace lane", "5:00PM-6:00PM fellowship meeting"),
-        new("K", "Solution Center", "House Host", "22 Beddington Street", "5:00PM-6:00PM fellowship meeting; meeting id: 71593539972; meeting password: 871138"),
-        new("L", "33 Hargrave Street", "House Host", "33 Hargrave Street", "5:00PM fellowship meeting"),
-        new("M", "House of Praise", "House Host", "223 Larsen Avenue", "5:00PM-6:00PM fellowship meeting"),
-        new("N", "Jedidah center", "House Host", "174 Eau-Claire Drive", "6:00PM-7:00PM fellowship meeting"),
-        new("O", "Tanager trail center", "House Host", "294 Tanager trail", "6:00PM-7:00PM fellowship meeting"),
-        new("P", "201 Ravenhurt Street", "House Host", "201 Ravenhurt Street", "6:00PM-7:00PM fellowship meeting")
+        new("216 Shady Shores Drive West", "Dugald Road", "204 962 6915", new[] { "216SHADYSHORES" }),
+        new("58 Attridge Lane", "Rivergrove", "431 279 0028", new[] { "58ATTRIDGE", "ATTRIDGE" }),
+        new("Unit 111, 365 Thames Avenue", "Chalmers (Elmwood)", "204 333 0022", new[] { "365THAMES" }),
+        new("63 Stoneknife Crescent", "Sage Creek", "613 462 1751", new[] { "63STONEKNIFE" }),
+        new("406 Munroe Avenue", "Chalmers (Elmwood)", "204 952 2537", new[] { "406MUNROE" }),
+        new("131 Le Maire Street", "Parc La Salle (St. Norbert)", "204 298 3876", new[] { "131LEMAIRE", "131LEMARIE" }),
+        new("174 Eau-Claire Drive", "Fraipont", "204 290 3141", new[] { "174EAUCLAIRE" }),
+        new("22 Beddington Street", "Bridgwater Forest", "204 294 7215", new[] { "22BEDDINGTON" }),
+        new("223 Larsen Avenue", "Chalmers (Elmwood)", "204 869 8794", new[] { "223LARSEN" }),
+        new("28 Dr. Michael K. Grace Lane", "Peguis/Transcona", "204 930 7377", new[] { "28DRMICHAEL" }),
+        new("152 Larry Vickar Drive West", "Peguis/Transcona", "825 365 3740", new[] { "152LARRYVICKAR" }),
+        new("120 Ken Butchart Crescent", "Devonshire Park (Peguis)", "431 277 6585", new[] { "120KENBUTCHART" }),
+        new("43 Chestnut Cove, West St. Paul", "West St. Paul", "204 588 6850", new[] { "43CHESTNUT" }),
+        new("Unit 608, 115 Niakwa Road", "Alpine Place (St. Vital)", "204 228 3565", new[] { "115NIAKWA" }),
+        new("269 Devon Avenue", "Rossmere-A (North Kildonan)", "431 668 1661", new[] { "269DEVON" }),
+        new("804 Wayoata Street", "Kildare-Redonda (Transcona)", "204 590 5298", new[] { "804WAYOATA" }),
+        new("184 Bill Dance Drive", "Peguis/Transcona", "204 297 9062", new[] { "184BILLDANCE" }),
     };
 
-    public static async Task SeedAsync(ChurchPortalDbContext context)
+    public static async Task SeedAsync(ChurchPortalDbContext context, ILogger logger)
     {
+        if (await context.AuditLogs.AnyAsync(a => a.EntityName == MarkerEntity && a.Action == MarkerAction))
+        {
+            return;
+        }
+
         var existing = await context.FellowshipCenters
-            .AsNoTracking()
+            .Where(c => !c.IsDeleted)
             .ToListAsync();
 
-        var waiting = new List<FellowshipCenter>(existing);
-        var matchedIds = new HashSet<Guid>();
+        // Prefer the centre with the most attendance when two share an address (e.g. Attridge Lane).
+        var recordCounts = await context.FellowshipAttendances
+            .Where(a => !a.IsDeleted)
+            .GroupBy(a => a.FellowshipCenterId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
 
-        foreach (var seed in Centers)
+        var used = new HashSet<Guid>();
+        var matched = 0;
+        var added = 0;
+
+        foreach (var location in Locations)
         {
-            FellowshipCenter? match = null;
-
-            foreach (var candidate in waiting)
-            {
-                if (!matchedIds.Contains(candidate.Id) &&
-                    NormalizeForMatch(candidate.CenterName) == NormalizeForMatch(seed.CenterName) &&
-                    NormalizeForMatch(candidate.Location) == NormalizeForMatch(seed.Location))
-                {
-                    match = candidate;
-                    waiting.Remove(candidate);
-                    break;
-                }
-            }
+            var match = existing
+                .Where(c => !used.Contains(c.Id) && location.Keys.Any(key =>
+                    Normalize(c.Location).Contains(key) || Normalize(c.CenterName).Contains(key)))
+                .OrderByDescending(c => recordCounts.TryGetValue(c.Id, out var n) ? n : 0)
+                .ThenBy(c => c.CreatedDate)
+                .FirstOrDefault();
 
             if (match != null)
             {
-                matchedIds.Add(match.Id);
-                match.CenterName = seed.CenterName;
-                match.LeaderName = seed.LeaderName;
-                match.Location = seed.Location;
-                match.Description = seed.Description;
-                context.FellowshipCenters.Update(match);
+                used.Add(match.Id);
+                matched++;
+
+                // Keep a real name ("House of Praise"); replace one that was only the old address.
+                if (LooksLikeAddress(match.CenterName))
+                {
+                    match.CenterName = UniqueName(location.Address, existing, match.Id);
+                }
+
+                match.Location = location.Address;
+                if (match.OfficerUserId == null)
+                {
+                    match.LeaderName = FellowshipRoles.UnlinkedLeader;
+                }
+                match.Area = location.Area;
+                match.ContactPhone = location.Contact;
+                match.IsArchived = false;
             }
             else
             {
-                await context.FellowshipCenters.AddAsync(new FellowshipCenter
+                var center = new FellowshipCenter
                 {
-                    CenterName = seed.CenterName,
-                    LeaderName = seed.LeaderName,
-                    Location = seed.Location,
-                    Description = seed.Description
-                });
+                    CenterName = UniqueName(location.Address, existing, null),
+                    LeaderName = FellowshipRoles.UnlinkedLeader,
+                    Location = location.Address,
+                    Area = location.Area,
+                    ContactPhone = location.Contact
+                };
+                context.FellowshipCenters.Add(center);
+                existing.Add(center);
+                used.Add(center.Id);
+                added++;
             }
         }
 
-        await context.SaveChangesAsync();
-    }
-
-    private static string NormalizeForMatch(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
+        var archived = 0;
+        foreach (var center in existing.Where(c => !used.Contains(c.Id) && !c.IsArchived))
         {
-            return string.Empty;
+            center.IsArchived = true;
+            center.OfficerUserId = null;
+            center.OfficerAssignedDate = null;
+            center.LeaderName = FellowshipRoles.UnlinkedLeader;
+            archived++;
         }
 
-        return string.Concat(value.Trim().ToUpperInvariant()
-            .Where(c => char.IsLetterOrDigit(c)));
+        context.AuditLogs.Add(new AuditLog
+        {
+            EntityName = MarkerEntity,
+            EntityId = Guid.Empty,
+            Action = MarkerAction,
+            UserId = Guid.Empty,
+            Details = $"House Fellowship locations imported: {matched} matched, {added} added, {archived} switched off."
+        });
+
+        await context.SaveChangesAsync();
+        logger.LogInformation(
+            "House Fellowship locations imported: {Matched} matched, {Added} added, {Archived} switched off.",
+            matched, added, archived);
     }
+
+    private static bool LooksLikeAddress(string name)
+    {
+        var trimmed = name.Trim();
+        return trimmed.Length > 0 && (char.IsDigit(trimmed[0]) || trimmed.StartsWith("Unit", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string UniqueName(string wanted, List<FellowshipCenter> centers, Guid? self)
+    {
+        var name = wanted;
+        for (var n = 2; centers.Any(c => c.Id != self && string.Equals(c.CenterName, name, StringComparison.OrdinalIgnoreCase)); n++)
+        {
+            name = $"{wanted} ({n})";
+        }
+
+        return name;
+    }
+
+    private static string Normalize(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : string.Concat(value.ToUpperInvariant().Where(char.IsLetterOrDigit));
 }

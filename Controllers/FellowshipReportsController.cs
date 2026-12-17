@@ -6,7 +6,7 @@ namespace ChurchPortal.Controllers
 {
     [Route("api/Reports/Fellowship")]
     [ApiController]
-    [Authorize]
+    [Authorize(Roles = FellowshipRoles.Managers)]
     public class FellowshipReportsController : ControllerBase
     {
         private readonly IFellowshipReportService _fellowshipReportService;

@@ -22,6 +22,12 @@ Rules enforced on the server (not just hidden buttons):
 
 ## Physical items and the Inventory Officer
 
+> **Currently switched off.** The Inventory Officer is not part of the reimbursement workflow for now:
+> items are still marked Physical or Service, but nothing is sent to him, nothing waits on him, the
+> Accounts Officer is never blocked and no override reason is asked for. Turn it back on with
+> `Reimbursements:RequireInventoryVerification = true` (on Render: `Reimbursements__RequireInventoryVerification=true`).
+> When on, it works as described below.
+
 - Every line item is marked **Physical item** or **Service**. Serial numbers are optional and only for items that already have one.
 - When a request is submitted, its physical items are set to *waiting for verification* and every Inventory Officer is emailed.
 - On the Inventory dashboard (**Items to Verify**) the Inventory Officer either:

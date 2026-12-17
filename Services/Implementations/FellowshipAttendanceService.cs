@@ -25,10 +25,13 @@ namespace ChurchPortal.Services.Implementations
             _unitOfWork = unitOfWork;
         }
 
-        private static FellowshipAttendanceDto ToDto(FellowshipAttendance a) => new FellowshipAttendanceDto
+        internal static FellowshipAttendanceDto ToDto(FellowshipAttendance a) => new FellowshipAttendanceDto
         {
             Id = a.Id,
             FellowshipCenterId = a.FellowshipCenterId,
+            CenterName = a.FellowshipCenter?.CenterName,
+            RecordedByUserId = a.RecordedByUserId,
+            CreatedDate = a.CreatedDate,
             Date = a.Date,
             Men = a.Men,
             Women = a.Women,
@@ -56,10 +59,22 @@ namespace ChurchPortal.Services.Implementations
                     return new BaseResponse<FellowshipAttendanceDto> { Message = "The specified fellowship center does not exist.", Status = false, Data = null };
                 }
 
+                var problem = FellowshipCalendar.CheckAttendance(model.Date, model.Men, model.Women, model.Children, model.NewConverts);
+                if (problem != null)
+                {
+                    return new BaseResponse<FellowshipAttendanceDto> { Message = problem, Status = false, Data = null };
+                }
+
+                if (await _fellowshipAttendanceRepository.ExistsOnDateAsync(model.FellowshipCenterId, model.Date, null))
+                {
+                    return new BaseResponse<FellowshipAttendanceDto> { Message = DuplicateMessage(model.Date), Status = false, Data = null };
+                }
+
                 var attendance = new FellowshipAttendance
                 {
                     FellowshipCenterId = model.FellowshipCenterId,
-                    Date = Validator.AsUtc(model.Date),
+                    Date = FellowshipCalendar.Day(model.Date),
+                    RecordedByUserId = userId == Guid.Empty ? null : userId,
                     Men = model.Men,
                     Women = model.Women,
                     Children = model.Children,
@@ -85,12 +100,20 @@ namespace ChurchPortal.Services.Implementations
             }
         }
 
+        internal static string DuplicateMessage(DateTime date) =>
+            $"Attendance for this centre on {FellowshipCalendar.Day(date):ddd d MMM yyyy} has already been recorded. Edit that record instead of adding a second one.";
+
         public async Task<BaseResponse<ICollection<FellowshipAttendanceDto>>> GetAll()
         {
             try
             {
                 var attendances = await _fellowshipAttendanceRepository.GetAllWithCenterAsync();
-                return new BaseResponse<ICollection<FellowshipAttendanceDto>> { Message = "Fellowship attendance records found", Status = true, Data = attendances.Select(ToDto).ToList() };
+                return new BaseResponse<ICollection<FellowshipAttendanceDto>>
+                {
+                    Message = "Fellowship attendance records found",
+                    Status = true,
+                    Data = attendances.OrderByDescending(a => a.Date).ThenBy(a => a.FellowshipCenter?.CenterName).Select(ToDto).ToList()
+                };
             }
             catch (Exception ex)
             {
@@ -123,8 +146,25 @@ namespace ChurchPortal.Services.Implementations
                     return new BaseResponse<FellowshipAttendanceDto> { Message = "This fellowship attendance record is locked and cannot be edited.", Status = false, Data = null };
                 }
 
+                var centerExists = await _fellowshipCenterRepository.CheckAsync(a => a.Id == model.FellowshipCenterId && !a.IsDeleted);
+                if (!centerExists)
+                {
+                    return new BaseResponse<FellowshipAttendanceDto> { Message = "The specified fellowship center does not exist.", Status = false, Data = null };
+                }
+
+                var problem = FellowshipCalendar.CheckAttendance(model.Date, model.Men, model.Women, model.Children, model.NewConverts);
+                if (problem != null)
+                {
+                    return new BaseResponse<FellowshipAttendanceDto> { Message = problem, Status = false, Data = null };
+                }
+
+                if (await _fellowshipAttendanceRepository.ExistsOnDateAsync(model.FellowshipCenterId, model.Date, attendance.Id))
+                {
+                    return new BaseResponse<FellowshipAttendanceDto> { Message = DuplicateMessage(model.Date), Status = false, Data = null };
+                }
+
                 attendance.FellowshipCenterId = model.FellowshipCenterId;
-                attendance.Date = Validator.AsUtc(model.Date);
+                attendance.Date = FellowshipCalendar.Day(model.Date);
                 attendance.Men = model.Men;
                 attendance.Women = model.Women;
                 attendance.Children = model.Children;

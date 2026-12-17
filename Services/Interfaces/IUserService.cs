@@ -12,6 +12,7 @@ namespace ChurchPortal.Services.Interfaces
         Task<BaseResponse<List<UserDto>>> GetAllAsync();
         Task<BaseResponse<UserDto>> GetMeAsync(Guid userId);
         Task<BaseResponse<UserDto>> UpdateProfileAsync(Guid userId, UpdateProfileRequest request);
+        Task<BaseResponse<UserDto>> UpdateETransferEmailAsync(Guid userId, UpdateETransferEmailRequest request);
         Task<BaseResponse<UserDto>> UpdateEmailAsync(Guid userId, UpdateEmailRequest request);
         Task<BaseResponse<bool>> UpdatePasswordAsync(Guid userId, UpdatePasswordRequest request);
         Task<BaseResponse<bool>> ForgotPasswordAsync(ForgotPasswordRequest request);

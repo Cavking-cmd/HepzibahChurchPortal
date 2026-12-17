@@ -17,5 +17,8 @@ namespace ChurchPortal.Core.Entities
         public bool IsLocked { get; set; }
         public Guid? ApprovedByUserId { get; set; }
         public DateTime? ApprovedDate { get; set; }
+
+        /// <summary>Who submitted the record. Null for records made before this was tracked.</summary>
+        public Guid? RecordedByUserId { get; set; }
     }
 }

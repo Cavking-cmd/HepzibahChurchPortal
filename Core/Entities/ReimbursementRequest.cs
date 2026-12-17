@@ -49,6 +49,9 @@ namespace ChurchPortal.Core.Entities
         public bool OverBudgetAtApproval { get; set; }
         public string? OverBudgetJustification { get; set; }
 
+        /// <summary>Email the payment is sent to by Interac e-Transfer. Required to submit.</summary>
+        public string? ETransferEmail { get; set; }
+
         /// <summary>
         /// True when an Accounts Admin approved while physical items were still unverified
         /// or rejected by the Inventory Officer. The reason is required and kept here.

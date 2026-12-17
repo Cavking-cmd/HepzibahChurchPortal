@@ -10,7 +10,7 @@ public static class UserSeeder
     private static readonly SeedUser[] RoleUsers =
     {
         new("attendance.officer@churchportal.local", "Attendance@123", "AttendanceOfficer", "Attendance Officer"),
-        new("fellowship.leader@churchportal.local", "Fellowship@123", "FellowshipLeader", "Fellowship Leader"),
+        new("fellowship.leader@churchportal.local", "Fellowship@123", "FellowshipOfficer", "Fellowship Officer"),
         new("inventory.officer@churchportal.local", "Inventory@123", "InventoryOfficer", "Inventory Officer"),
         new("member@churchportal.local", "Member@123", "ChurchMember", "Church Member"),
         new("accounts.officer@churchportal.local", "Accounts@123", "AccountsOfficer", "Accounts Officer"),

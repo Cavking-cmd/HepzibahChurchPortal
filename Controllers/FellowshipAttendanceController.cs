@@ -21,6 +21,8 @@ namespace ChurchPortal.Controllers
         private Guid CurrentUserId =>
             Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : Guid.Empty;
 
+        // Officers use /api/Fellowship/me; department-wide lists are for Fellowship Admins.
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -28,6 +30,7 @@ namespace ChurchPortal.Controllers
             return Ok(result);
         }
 
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpGet("{id}")]
         public async Task<IActionResult> Get(Guid id)
         {
@@ -36,7 +39,7 @@ namespace ChurchPortal.Controllers
             return NotFound(result);
         }
 
-        [Authorize(Roles = "AccountsAdmin,Admin,FellowshipLeader")]
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateFellowshipAttendanceRequestModel model)
         {
@@ -45,7 +48,7 @@ namespace ChurchPortal.Controllers
             return BadRequest(result);
         }
 
-        [Authorize(Roles = "AccountsAdmin,Admin,FellowshipLeader")]
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateFellowshipAttendanceModel model)
         {
@@ -55,7 +58,7 @@ namespace ChurchPortal.Controllers
             return BadRequest(result);
         }
 
-        [Authorize(Roles = "AccountsAdmin,Admin,FellowshipLeader")]
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
@@ -64,7 +67,7 @@ namespace ChurchPortal.Controllers
             return NotFound(result);
         }
 
-        [Authorize(Roles = "AccountsAdmin,Admin")]
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpPost("{id}/approve")]
         public async Task<IActionResult> Approve(Guid id)
         {
@@ -73,7 +76,7 @@ namespace ChurchPortal.Controllers
             return BadRequest(result);
         }
 
-        [Authorize(Roles = "AccountsAdmin,Admin")]
+        [Authorize(Roles = FellowshipRoles.Managers)]
         [HttpPost("{id}/lock")]
         public async Task<IActionResult> Lock(Guid id)
         {

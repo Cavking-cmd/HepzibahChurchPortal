@@ -25,6 +25,7 @@ namespace ChurchPortal.Services.Implementations
         private readonly EmailOptions _emailOptions;
         private readonly ILogger<UserService> _logger;
         private readonly IMemoryCache _cache;
+        private readonly IFellowshipCenterRepository _fellowshipCenterRepository;
 
         private const int MaxAvatarBytes = 2 * 1024 * 1024;
         private const string ChurchMemberRole = "ChurchMember";
@@ -41,8 +42,10 @@ namespace ChurchPortal.Services.Implementations
             IEmailSender emailSender,
             IOptions<EmailOptions> emailOptions,
             ILogger<UserService> logger,
-            IMemoryCache cache)
+            IMemoryCache cache,
+            IFellowshipCenterRepository fellowshipCenterRepository)
         {
+            _fellowshipCenterRepository = fellowshipCenterRepository;
             _userRepository = userRepository;
             _roleRepository = roleRepository;
             _userRoleRepository = userRoleRepository;
@@ -63,6 +66,7 @@ namespace ChurchPortal.Services.Implementations
                 ? $"data:{user.AvatarMimeType};base64,{Convert.ToBase64String(user.AvatarFile)}"
                 : null,
             EmailVerified = user.EmailVerified,
+            ETransferEmail = user.ETransferEmail,
             UserRoles = user.UserRoles.Where(ur => !ur.IsDeleted && ur.Role != null && !ur.Role.IsDeleted).Select(ur => ur.Role!.Name).ToList()
         };
 
@@ -73,6 +77,8 @@ namespace ChurchPortal.Services.Implementations
                 var user = await _userRepository.GetByIdAsync(id);
                 if (user == null) return false;
 
+                // A deleted account can't look after a House Fellowship centre; free it for someone else.
+                await ReleaseFellowshipCentreAsync(user.Id, Guid.Empty, "account deleted");
                 await _userRepository.SoftDeleteAsync(user);
                 return true;
             }
@@ -81,6 +87,31 @@ namespace ChurchPortal.Services.Implementations
                 Console.WriteLine(ex.Message);
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Unlinks this user from any House Fellowship centre they look after (tracked; saved with the
+        /// caller's changes). Returns the centre names.
+        /// </summary>
+        private async Task<List<string>> ReleaseFellowshipCentreAsync(Guid userId, Guid actorId, string reason)
+        {
+            var held = await _fellowshipCenterRepository.GetAllAsync(c => c.OfficerUserId == userId && !c.IsDeleted);
+            foreach (var center in held)
+            {
+                center.OfficerUserId = null;
+                center.OfficerAssignedDate = null;
+                center.LeaderName = FellowshipRoles.UnlinkedLeader;
+                await _auditLogRepository.CreateAsync(new AuditLog
+                {
+                    EntityName = nameof(FellowshipCenter),
+                    EntityId = center.Id,
+                    Action = "UnassignOfficer",
+                    UserId = actorId,
+                    Details = $"Officer unlinked automatically ({reason})."
+                });
+            }
+
+            return held.Select(c => c.CenterName).ToList();
         }
 
         public async Task<BaseResponse<UserDto>> LoginAsync(LoginRequestModel loginRequest)
@@ -404,20 +435,29 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 var after = roles.Select(r => r.Name).OrderBy(n => n).ToList();
+
+                // Without the Fellowship Officer role they can no longer look after a centre.
+                var released = new List<string>();
+                if (!roles.Any(r => r.Name == FellowshipRoles.Officer))
+                {
+                    released = await ReleaseFellowshipCentreAsync(user.Id, actorId, "Fellowship Officer role removed");
+                }
                 await _auditLogRepository.CreateAsync(new AuditLog
                 {
                     EntityName = nameof(User),
                     EntityId = user.Id,
                     Action = "UpdateRoles",
                     UserId = actorId,
-                    Details = $"Roles changed from [{string.Join(", ", before)}] to [{string.Join(", ", after)}]."
+                    Details = $"Roles changed from [{string.Join(", ", before)}] to [{string.Join(", ", after)}]." +
+                        (released.Count > 0 ? $" Unlinked from {string.Join(", ", released)}." : string.Empty)
                 });
                 await _unitOfWork.SaveChangesAsync();
 
                 var updated = await _userRepository.GetByIdAsync(userId);
                 return new BaseResponse<UserDto>
                 {
-                    Message = $"Roles updated for {user.Email}. They need to sign out and sign back in for the change to take effect.",
+                    Message = $"Roles updated for {user.Email}. They need to sign out and sign back in for the change to take effect." +
+                        (released.Count > 0 ? $" They were unlinked from {string.Join(", ", released)}." : string.Empty),
                     Status = true,
                     Data = updated == null ? null : ToDto(updated)
                 };
@@ -510,6 +550,39 @@ namespace ChurchPortal.Services.Implementations
             {
                 Console.WriteLine(ex.Message);
                 return new BaseResponse<UserDto> { Message = "An error occurred while updating the profile.", Status = false, Data = null };
+            }
+        }
+
+        public async Task<BaseResponse<UserDto>> UpdateETransferEmailAsync(Guid userId, UpdateETransferEmailRequest request)
+        {
+            try
+            {
+                var user = await _userRepository.GetByIdAsync(userId);
+                if (user == null)
+                {
+                    return new BaseResponse<UserDto> { Message = "User not found.", Status = false, Data = null };
+                }
+
+                var email = request.ETransferEmail?.Trim();
+                if (!string.IsNullOrEmpty(email) && (email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email))
+                {
+                    return new BaseResponse<UserDto> { Message = "Enter a valid email address, e.g. name@example.com.", Status = false, Data = null };
+                }
+
+                user.ETransferEmail = string.IsNullOrEmpty(email) ? null : email.ToLowerInvariant();
+                await _userRepository.Update(user);
+
+                return new BaseResponse<UserDto>
+                {
+                    Message = user.ETransferEmail == null ? "e-Transfer email removed." : "e-Transfer email saved.",
+                    Status = true,
+                    Data = ToDto(user)
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to update the e-Transfer email for {UserId}.", userId);
+                return new BaseResponse<UserDto> { Message = "Something went wrong while saving your e-Transfer email.", Status = false, Data = null };
             }
         }
 

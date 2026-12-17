@@ -60,7 +60,7 @@ namespace ChurchPortal.Services.Implementations
                     ? null
                     : Math.Round(((double)(thisMonthTotal - lastMonthTotal) / lastMonthTotal) * 100.0, 1);
 
-                var centers = await _fellowshipCenterRepository.GetAllAsync(c => !c.IsDeleted);
+                var centers = await _fellowshipCenterRepository.GetAllAsync(c => !c.IsDeleted && !c.IsArchived);
                 var items = await _inventoryItemRepository.GetAllAsync(i => !i.IsDeleted);
 
                 var alerts = new List<DashboardAlertDto>();

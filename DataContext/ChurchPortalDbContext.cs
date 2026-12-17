@@ -26,6 +26,8 @@ namespace ChurchPortal.DataContext
         public DbSet<Notification> Notifications { get; set; }
         public DbSet<Department> Departments { get; set; }
         public DbSet<Pastor> Pastors { get; set; }
+        public DbSet<InventoryCategory> InventoryCategories { get; set; }
+        public DbSet<InventorySubCategory> InventorySubCategories { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -103,6 +105,73 @@ namespace ChurchPortal.DataContext
                 });
             });
 
+            modelBuilder.Entity<User>(entity =>
+            {
+                entity.Property(u => u.ETransferEmail).HasMaxLength(254);
+            });
+
+            modelBuilder.Entity<ReimbursementRequest>(entity =>
+            {
+                entity.Property(r => r.ETransferEmail).HasMaxLength(254);
+            });
+
+            modelBuilder.Entity<InventoryCategory>(entity =>
+            {
+                entity.Property(c => c.Name).HasMaxLength(100).IsRequired();
+                entity.Property(c => c.NormalizedName).HasMaxLength(100).IsRequired();
+                entity.Property(c => c.Description).HasMaxLength(300);
+                entity.HasIndex(c => c.NormalizedName).IsUnique();
+                entity.Property(c => c.Code).HasMaxLength(8);
+                entity.HasIndex(c => c.Code).IsUnique();
+            });
+
+            modelBuilder.Entity<InventorySubCategory>(entity =>
+            {
+                entity.Property(s => s.Name).HasMaxLength(100).IsRequired();
+                entity.Property(s => s.NormalizedName).HasMaxLength(100).IsRequired();
+                entity.Property(s => s.Description).HasMaxLength(300);
+                // "Chairs" can exist once per category.
+                entity.HasIndex(s => new { s.CategoryId, s.NormalizedName }).IsUnique();
+                entity.Property(s => s.Code).HasMaxLength(8);
+                entity.HasIndex(s => new { s.CategoryId, s.Code }).IsUnique();
+                entity.HasOne(s => s.Category)
+                    .WithMany(c => c.SubCategories)
+                    .HasForeignKey(s => s.CategoryId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<InventoryItem>(entity =>
+            {
+                entity.HasIndex(i => i.SubCategoryId);
+                entity.Property(i => i.AssetTag).HasMaxLength(40);
+                entity.HasIndex(i => i.AssetTag).IsUnique();
+                entity.HasOne(i => i.SubCategory)
+                    .WithMany(s => s.Items)
+                    .HasForeignKey(i => i.SubCategoryId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<FellowshipCenter>(entity =>
+            {
+                entity.Property(c => c.Area).HasMaxLength(120);
+                entity.Property(c => c.ContactPhone).HasMaxLength(40);
+                // One officer per centre and one centre per officer. Deleted centres free their officer.
+                entity.HasIndex(c => c.OfficerUserId)
+                    .IsUnique()
+                    .HasFilter("\"OfficerUserId\" IS NOT NULL AND \"IsDeleted\" = false");
+                entity.HasOne(c => c.OfficerUser)
+                    .WithMany()
+                    .HasForeignKey(c => c.OfficerUserId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<FellowshipAttendance>(entity =>
+            {
+                // Reports filter by centre and date range.
+                entity.HasIndex(a => new { a.FellowshipCenterId, a.Date });
+                entity.HasIndex(a => a.Date);
+            });
+
             modelBuilder.Entity<Pastor>(entity =>
             {
                 entity.Property(p => p.Name).HasMaxLength(150).IsRequired();
@@ -133,11 +202,14 @@ namespace ChurchPortal.DataContext
             var accountsOfficerRoleId = Guid.Parse("77777777-7777-7777-7777-777777777777");
             var accountsAdminRoleId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
             var pastorRoleId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+            var fellowshipAdminRoleId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
 
             modelBuilder.Entity<Role>().HasData(
                 new Role { Id = adminRoleId, Name = "Admin", Description = "Full access to church records, excluding Accounts Payable" },
                 new Role { Id = attendanceOfficerRoleId, Name = "AttendanceOfficer", Description = "Manages Services and Attendance records" },
-                new Role { Id = fellowshipLeaderRoleId, Name = "FellowshipLeader", Description = "Manages FellowshipCenters and FellowshipAttendance records" },
+                // Was "FellowshipLeader"; same row, so people who had it keep it.
+                new Role { Id = fellowshipLeaderRoleId, Name = "FellowshipOfficer", Description = "Records weekly attendance for the one House Fellowship centre assigned to them" },
+                new Role { Id = fellowshipAdminRoleId, Name = "FellowshipAdmin", Description = "Oversees all House Fellowship centres: officer assignments, attendance and reports" },
                 new Role { Id = inventoryOfficerRoleId, Name = "InventoryOfficer", Description = "Manages InventoryItem records" },
                 new Role { Id = viewerRoleId, Name = "Viewer", Description = "Read-only access (retired)" },
                 new Role { Id = churchMemberRoleId, Name = "ChurchMember", Description = "Submits and tracks personal reimbursement requests" },

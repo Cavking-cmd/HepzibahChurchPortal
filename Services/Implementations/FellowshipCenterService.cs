@@ -25,13 +25,27 @@ namespace ChurchPortal.Services.Implementations
             _unitOfWork = unitOfWork;
         }
 
-        private static FellowshipCenterDto ToDto(FellowshipCenter c) => new FellowshipCenterDto
+        internal static FellowshipCenterDto ToDto(FellowshipCenter c) => new FellowshipCenterDto
         {
             Id = c.Id,
             CenterName = c.CenterName,
             LeaderName = c.LeaderName,
-            Location = c.Location
+            Location = c.Location,
+            Area = c.Area,
+            ContactPhone = c.ContactPhone,
+            Description = c.Description,
+            IsArchived = c.IsArchived,
+            OfficerUserId = c.OfficerUserId,
+            OfficerName = c.OfficerUser == null ? null : (string.IsNullOrWhiteSpace(c.OfficerUser.DisplayName) ? c.OfficerUser.Email : c.OfficerUser.DisplayName),
+            OfficerAssignedDate = c.OfficerAssignedDate
         };
+
+        private static string? Clean(string? value, int max)
+        {
+            var trimmed = value?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) return null;
+            return trimmed.Length > max ? trimmed[..max] : trimmed;
+        }
 
         public async Task<BaseResponse<FellowshipCenterDto>> CreateAsync(CreateFellowshipCenterRequestModel model, Guid userId)
         {
@@ -42,17 +56,27 @@ namespace ChurchPortal.Services.Implementations
                     return new BaseResponse<FellowshipCenterDto> { Message = "Center name is required.", Status = false, Data = null };
                 }
 
-                var duplicate = await _fellowshipCenterRepository.CheckAsync(a => a.CenterName == model.CenterName && !a.IsDeleted);
+                var name = model.CenterName.Trim();
+                var duplicate = await _fellowshipCenterRepository.CheckAsync(a => a.CenterName.ToLower() == name.ToLower() && !a.IsDeleted);
                 if (Validator.CheckDuplicate(duplicate))
                 {
                     return new BaseResponse<FellowshipCenterDto> { Message = "A fellowship center with this name already exists.", Status = false, Data = null };
                 }
 
+                if (Validator.CheckString(model.Location))
+                {
+                    return new BaseResponse<FellowshipCenterDto> { Message = "The centre's address is required.", Status = false, Data = null };
+                }
+
                 var center = new FellowshipCenter
                 {
-                    CenterName = model.CenterName,
-                    LeaderName = model.LeaderName,
-                    Location = model.Location
+                    CenterName = name,
+                    // The leader is whoever gets linked as the centre's officer.
+                    LeaderName = FellowshipRoles.UnlinkedLeader,
+                    Location = model.Location.Trim(),
+                    Area = Clean(model.Area, 120),
+                    ContactPhone = Clean(model.ContactPhone, 40),
+                    Description = Clean(model.Description, 1000)
                 };
 
                 await _fellowshipCenterRepository.CreateAsync(center);
@@ -77,7 +101,7 @@ namespace ChurchPortal.Services.Implementations
         {
             try
             {
-                var centers = await _fellowshipCenterRepository.GetAllAsync(a => !a.IsDeleted);
+                var centers = await _fellowshipCenterRepository.GetAllWithOfficerAsync();
                 return new BaseResponse<ICollection<FellowshipCenterDto>> { Message = "Fellowship centers found", Status = true, Data = centers.Select(ToDto).ToList() };
             }
             catch (Exception ex)
@@ -88,7 +112,7 @@ namespace ChurchPortal.Services.Implementations
 
         public async Task<BaseResponse<FellowshipCenterDto>> GetAsync(Guid id)
         {
-            var center = await _fellowshipCenterRepository.GetByIdAsync(id);
+            var center = await _fellowshipCenterRepository.GetWithOfficerAsync(id);
             if (center == null)
             {
                 return new BaseResponse<FellowshipCenterDto> { Message = "Fellowship center not found.", Status = false, Data = null };
@@ -106,9 +130,27 @@ namespace ChurchPortal.Services.Implementations
                     return new BaseResponse<FellowshipCenterDto> { Message = "Fellowship center not found.", Status = false, Data = null };
                 }
 
-                center.CenterName = model.CenterName;
-                center.LeaderName = model.LeaderName;
-                center.Location = model.Location;
+                if (Validator.CheckString(model.CenterName) || Validator.CheckString(model.Location))
+                {
+                    return new BaseResponse<FellowshipCenterDto> { Message = "Centre name and address are required.", Status = false, Data = null };
+                }
+
+                var name = model.CenterName.Trim();
+                var duplicate = await _fellowshipCenterRepository.CheckAsync(a => a.Id != model.Id && a.CenterName.ToLower() == name.ToLower() && !a.IsDeleted);
+                if (duplicate)
+                {
+                    return new BaseResponse<FellowshipCenterDto> { Message = "A fellowship center with this name already exists.", Status = false, Data = null };
+                }
+
+                center.CenterName = name;
+                // LeaderName follows the linked officer (see Centre linking), so it is not edited here.
+                center.Location = model.Location.Trim();
+                center.Area = Clean(model.Area, 120);
+                center.ContactPhone = Clean(model.ContactPhone, 40);
+                if (model.Description != null)
+                {
+                    center.Description = Clean(model.Description, 1000);
+                }
 
                 await _fellowshipCenterRepository.Update(center);
                 await _auditLogRepository.CreateAsync(new AuditLog
@@ -144,6 +186,9 @@ namespace ChurchPortal.Services.Implementations
                     return new BaseResponse<bool> { Message = "Cannot delete this fellowship center because attendance records depend on it.", Status = false, Data = false };
                 }
 
+                // A deleted centre frees its officer for another centre.
+                center.OfficerUserId = null;
+                center.OfficerAssignedDate = null;
                 await _fellowshipCenterRepository.SoftDeleteAsync(center);
                 await _auditLogRepository.CreateAsync(new AuditLog
                 {

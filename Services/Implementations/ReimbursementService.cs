@@ -5,6 +5,7 @@ using ChurchPortal.Repositories.Interfaces;
 using ChurchPortal.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace ChurchPortal.Services.Implementations
 {
@@ -56,6 +57,9 @@ namespace ChurchPortal.Services.Implementations
         private readonly IUserRepository _userRepository;
         private readonly IDepartmentRepository _departmentRepository;
         private readonly IInventoryItemRepository _inventoryItemRepository;
+        private readonly IInventoryCategoryRepository _inventoryCategoryRepository;
+        /// <summary>See ReimbursementOptions. Off: the Inventory Officer is not part of the workflow.</summary>
+        private readonly bool _requireInventoryVerification;
         private readonly INotificationRepository _notificationRepository;
         private readonly IAuditLogRepository _auditLogRepository;
         private readonly IBudgetService _budgetService;
@@ -71,17 +75,21 @@ namespace ChurchPortal.Services.Implementations
             IUserRepository userRepository,
             IDepartmentRepository departmentRepository,
             IInventoryItemRepository inventoryItemRepository,
+            IInventoryCategoryRepository inventoryCategoryRepository,
             INotificationRepository notificationRepository,
             IAuditLogRepository auditLogRepository,
             IBudgetService budgetService,
             IEmailSender emailSender,
             IUnitOfWork unitOfWork,
-            ILogger<ReimbursementService> logger)
+            ILogger<ReimbursementService> logger,
+            IOptions<ReimbursementOptions> options)
         {
+            _requireInventoryVerification = options.Value.RequireInventoryVerification;
             _reimbursementRepository = reimbursementRepository;
             _userRepository = userRepository;
             _departmentRepository = departmentRepository;
             _inventoryItemRepository = inventoryItemRepository;
+            _inventoryCategoryRepository = inventoryCategoryRepository;
             _notificationRepository = notificationRepository;
             _auditLogRepository = auditLogRepository;
             _budgetService = budgetService;
@@ -115,6 +123,12 @@ namespace ChurchPortal.Services.Implementations
                     return Fail<ReimbursementRequestDto>(receiptError!);
                 }
 
+                var (eTransferEmail, eTransferError) = ReadETransferEmail(model.ETransferEmail);
+                if (eTransferError != null)
+                {
+                    return Fail<ReimbursementRequestDto>(eTransferError);
+                }
+
                 var request = new ReimbursementRequest
                 {
                     RequestNumber = await GenerateRequestNumberAsync(),
@@ -126,6 +140,7 @@ namespace ChurchPortal.Services.Implementations
                     MinisterInCharge = NameNormalizer.Clean(model.MinisterInCharge),
                     RequestDate = Validator.AsUtc(model.RequestDate),
                     Remarks = model.Remarks?.Trim(),
+                    ETransferEmail = eTransferEmail,
                     Status = ReimbursementStatus.Draft,
                     Items = items
                 };
@@ -142,6 +157,7 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 ApplyTotals(request);
+                await UseOrRememberETransferEmailAsync(request, userId);
                 await AddHistoryAsync(request, userId, "Created", null, ReimbursementStatus.Draft, "Draft created.");
 
                 await _reimbursementRepository.CreateAsync(request);
@@ -193,6 +209,14 @@ namespace ChurchPortal.Services.Implementations
                     return Fail<ReimbursementRequestDto>(receiptError!);
                 }
 
+                var (eTransferEmail, eTransferError) = ReadETransferEmail(model.ETransferEmail);
+                if (eTransferError != null)
+                {
+                    return Fail<ReimbursementRequestDto>(eTransferError);
+                }
+
+                request.ETransferEmail = eTransferEmail;
+                await UseOrRememberETransferEmailAsync(request, userId);
                 request.PayeeName = NameNormalizer.Clean(model.PayeeName);
                 request.Classification = classification.Classification;
                 request.DepartmentId = classification.DepartmentId;
@@ -290,6 +314,18 @@ namespace ChurchPortal.Services.Implementations
                         "Please verify your email address before submitting. Use the link in your welcome email, or resend it from the banner at the top of the page.");
                 }
 
+                // Reimbursements are paid by Interac e-Transfer, so the request must say where to send it.
+                if (string.IsNullOrWhiteSpace(request.ETransferEmail))
+                {
+                    request.ETransferEmail = member.ETransferEmail;
+                }
+
+                if (string.IsNullOrWhiteSpace(request.ETransferEmail))
+                {
+                    return Fail<ReimbursementRequestDto>(
+                        "Add the email address your e-Transfer should be sent to (edit the request, or save it once in Settings).");
+                }
+
                 if (request.Classification == ReimbursementClassification.Department)
                 {
                     if (request.DepartmentId == null)
@@ -317,11 +353,14 @@ namespace ChurchPortal.Services.Implementations
                     return Fail<ReimbursementRequestDto>("Attach at least one invoice or receipt before submitting. A reimbursement is void without a receipt.");
                 }
 
-                // Physical items go to the Inventory Officer. Anything not already verified
-                // (new, or rejected before the request was returned) is checked again.
-                var toVerify = request.Items
-                    .Where(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical && i.VerificationStatus != InventoryVerificationStatus.Verified)
-                    .ToList();
+                // When inventory verification is switched on, physical items go to the Inventory
+                // Officer. Anything not already verified (new, or rejected before the request was
+                // returned) is checked again. Switched off, nothing is sent and nothing waits.
+                var toVerify = !_requireInventoryVerification
+                    ? new List<ReimbursementItem>()
+                    : request.Items
+                        .Where(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical && i.VerificationStatus != InventoryVerificationStatus.Verified)
+                        .ToList();
                 foreach (var item in toVerify)
                 {
                     item.VerificationStatus = InventoryVerificationStatus.Pending;
@@ -986,7 +1025,6 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 if (Validator.CheckString(model.ItemName)) return Fail<InventoryVerificationItemDto>("Item name is required.");
-                if (Validator.CheckString(model.Category)) return Fail<InventoryVerificationItemDto>("Category is required.");
                 if (Validator.CheckString(model.Location)) return Fail<InventoryVerificationItemDto>("Location is required.");
                 if (Validator.CheckString(model.Custodian)) return Fail<InventoryVerificationItemDto>("Custodian is required.");
                 if (Validator.CheckString(model.Description)) return Fail<InventoryVerificationItemDto>("Description is required.");
@@ -994,12 +1032,27 @@ namespace ChurchPortal.Services.Implementations
                 if (model.Value < 0) return Fail<InventoryVerificationItemDto>("Value cannot be negative.");
                 if (!Enum.IsDefined(model.Condition)) return Fail<InventoryVerificationItemDto>("Choose the item's condition.");
 
+                var subCategory = model.SubCategoryId is Guid subId && subId != Guid.Empty
+                    ? await _inventoryCategoryRepository.GetSubCategoryAsync(subId)
+                    : null;
+                if (subCategory?.Category == null)
+                {
+                    return Fail<InventoryVerificationItemDto>("Choose the category and sub-category to file this item under.");
+                }
+
+                if (!subCategory.IsActive || !subCategory.Category.IsActive)
+                {
+                    return Fail<InventoryVerificationItemDto>($"{subCategory.Category.Name} → {subCategory.Name} is no longer in use. Choose another.");
+                }
+
                 var now = DateTime.UtcNow;
                 var serial = model.SerialNumber?.Trim();
                 var inventory = new InventoryItem
                 {
                     ItemName = model.ItemName.Trim(),
-                    Category = model.Category.Trim(),
+                    Category = subCategory.Category.Name,
+                    SubCategoryId = subCategory.Id,
+                    AssetTag = await _inventoryCategoryRepository.NextAssetTagAsync(subCategory),
                     Quantity = model.Quantity,
                     Location = model.Location.Trim(),
                     Condition = model.Condition,
@@ -1401,13 +1454,57 @@ namespace ChurchPortal.Services.Implementations
             return $"A request that is {Describe(request.Status)} cannot be {(verb == "return" ? "returned" : "rejected")}.";
         }
 
+        /// <summary>Trimmed, lower-cased e-Transfer email, or an error. Empty is allowed (filled in later).</summary>
+        private static (string? Email, string? Error) ReadETransferEmail(string? value)
+        {
+            var email = value?.Trim();
+            if (string.IsNullOrEmpty(email))
+            {
+                return (null, null);
+            }
+
+            if (email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out var parsed) || parsed.Address != email)
+            {
+                return (null, "Enter a valid e-Transfer email address, e.g. name@example.com.");
+            }
+
+            return (email.ToLowerInvariant(), null);
+        }
+
+        /// <summary>
+        /// A request without an e-Transfer email takes the member's saved one. A member without a saved
+        /// one gets this request's email remembered, so the next form is pre-filled. Does not save.
+        /// </summary>
+        private async Task UseOrRememberETransferEmailAsync(ReimbursementRequest request, Guid userId)
+        {
+            var member = await _userRepository.GetByIdAsync(userId);
+            if (member == null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(request.ETransferEmail))
+            {
+                request.ETransferEmail = member.ETransferEmail;
+            }
+            else if (string.IsNullOrWhiteSpace(member.ETransferEmail))
+            {
+                member.ETransferEmail = request.ETransferEmail;
+            }
+        }
+
         /// <summary>
         /// Null when every physical item has been verified. Otherwise a sentence saying what
         /// is still waiting or was rejected, used to block the officer and to require the
         /// Accounts Admin's override reason.
         /// </summary>
-        private static string? InventoryBlockMessage(ReimbursementRequest request)
+        private string? InventoryBlockMessage(ReimbursementRequest request)
         {
+            if (!_requireInventoryVerification)
+            {
+                return null;
+            }
+
             var physical = request.Items.Where(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical).ToList();
             var rejected = physical.Where(i => i.VerificationStatus == InventoryVerificationStatus.Rejected).ToList();
             var pending = physical.Where(i => i.VerificationStatus is InventoryVerificationStatus.Pending or InventoryVerificationStatus.NotRequired).ToList();
@@ -1786,7 +1883,7 @@ namespace ChurchPortal.Services.Implementations
             };
         }
 
-        private static ReimbursementRequestDto ToDto(
+        private ReimbursementRequestDto ToDto(
             ReimbursementRequest request,
             string? payeeEmail,
             IReadOnlyDictionary<Guid, string> names,
@@ -1835,9 +1932,10 @@ namespace ChurchPortal.Services.Implementations
                 OverBudgetJustification = request.OverBudgetJustification,
                 InventoryOverride = request.InventoryOverride,
                 InventoryOverrideReason = request.InventoryOverrideReason,
-                PendingVerificationCount = request.Items.Count(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical &&
+                ETransferEmail = request.ETransferEmail,
+                PendingVerificationCount = !_requireInventoryVerification ? 0 : request.Items.Count(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical &&
                     i.VerificationStatus is InventoryVerificationStatus.Pending or InventoryVerificationStatus.NotRequired),
-                RejectedVerificationCount = request.Items.Count(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical &&
+                RejectedVerificationCount = !_requireInventoryVerification ? 0 : request.Items.Count(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical &&
                     i.VerificationStatus == InventoryVerificationStatus.Rejected),
                 PaymentDate = request.PaymentDate,
                 PaymentConfirmedAt = request.PaymentConfirmedAt,
