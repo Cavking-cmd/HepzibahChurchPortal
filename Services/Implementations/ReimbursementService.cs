@@ -29,8 +29,9 @@ namespace ChurchPortal.Services.Implementations
     /// any are waiting or were rejected, the Accounts Officer cannot forward the request;
     /// an Accounts Admin can still approve it with a written override reason.
     ///
-    /// Nobody can act on their own request, and the person who reviewed a request
-    /// cannot also give its final approval.
+    /// Nobody can act on their own request, except an Accounts Admin (the church has one,
+    /// so their own requests would otherwise never be paid); that is recorded in the history.
+    /// The person who reviewed a request cannot also give its final approval.
     /// </summary>
     public class ReimbursementService : IReimbursementService
     {
@@ -669,10 +670,7 @@ namespace ChurchPortal.Services.Implementations
                     return Fail<ReimbursementRequestDto>("Reimbursement not found.");
                 }
 
-                if (request.PayeeUserId == userId)
-                {
-                    return Fail<ReimbursementRequestDto>("You cannot approve your own reimbursement.");
-                }
+                // Accounts Admins may approve their own requests (see the class summary).
 
                 // The Accounts Admin can approve straight from Under Review; the officer's
                 // forward is helpful but not required.
@@ -763,6 +761,11 @@ namespace ChurchPortal.Services.Implementations
                     historyNote += $" Inventory override ({inventoryBlock}) Reason: {overrideReason}";
                 }
 
+                if (request.PayeeUserId == userId)
+                {
+                    historyNote += " The Accounts Admin approved their own request.";
+                }
+
                 await AddHistoryAsync(request, userId, "Approved", fromStatus, ReimbursementStatus.Approved, historyNote);
                 await QueueNotifyPayeeAsync(
                     request,
@@ -812,10 +815,7 @@ namespace ChurchPortal.Services.Implementations
                     return Fail<ReimbursementRequestDto>("Reimbursement not found.");
                 }
 
-                if (request.PayeeUserId == userId)
-                {
-                    return Fail<ReimbursementRequestDto>("You cannot confirm payment of your own reimbursement.");
-                }
+                // Accounts Admins may confirm payment of their own requests (see the class summary).
 
                 if (request.Status == ReimbursementStatus.Paid)
                 {
@@ -876,6 +876,15 @@ namespace ChurchPortal.Services.Implementations
                 request.FinanceNotes = model.FinanceNotes?.Trim();
 
                 var note = $"Paid {FormatMoney(amount)} via {request.PaymentMethod} on {paymentDate:yyyy-MM-dd}.";
+                if (!string.IsNullOrWhiteSpace(request.ETransferEmail) && request.PaymentMethod.Contains("transfer", StringComparison.OrdinalIgnoreCase))
+                {
+                    note += $" Sent to {request.ETransferEmail}.";
+                }
+
+                if (request.PayeeUserId == userId)
+                {
+                    note += " The Accounts Admin confirmed payment of their own request.";
+                }
                 if (!string.IsNullOrWhiteSpace(request.PaymentReference))
                 {
                     note += $" Reference {request.PaymentReference}.";
@@ -1432,7 +1441,7 @@ namespace ChurchPortal.Services.Implementations
         /// </summary>
         private static string? CheckStageActor(ReimbursementRequest request, Guid userId, IReadOnlyCollection<string> roles, string verb)
         {
-            if (request.PayeeUserId == userId)
+            if (request.PayeeUserId == userId && !roles.Contains(AccountsAdminRole))
             {
                 return $"You cannot {verb} your own reimbursement.";
             }

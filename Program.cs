@@ -21,6 +21,11 @@ DotEnv.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Who receives the monthly attendance report, and when. Edit MonthlyReports.json
+// (next to this file) to change the list. Environment variables still override it.
+builder.Configuration.AddJsonFile("MonthlyReports.json", optional: true, reloadOnChange: true);
+builder.Configuration.AddEnvironmentVariables();
+
 builder.Services.AddControllers()
  .AddJsonOptions(options =>
   {
@@ -117,6 +122,9 @@ builder.Services.AddScoped<IPastorService, PastorService>();
 builder.Services.AddScoped<IFinancialReportService, FinancialReportService>();
 builder.Services.Configure<BudgetOptions>(builder.Configuration.GetSection("Budget"));
 builder.Services.Configure<ReimbursementOptions>(builder.Configuration.GetSection("Reimbursements"));
+builder.Services.Configure<MonthlyReportOptions>(builder.Configuration.GetSection("MonthlyReports"));
+builder.Services.AddScoped<IMonthlyAttendanceReportService, MonthlyAttendanceReportService>();
+builder.Services.AddHostedService<MonthlyReportWorker>();
 
 // Public sign-up is the only anonymous write endpoint; slow down scripted abuse.
 builder.Services.AddRateLimiter(options =>

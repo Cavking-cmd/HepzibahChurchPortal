@@ -27,7 +27,10 @@ namespace ChurchPortal.Services.Implementations
             !string.IsNullOrWhiteSpace(_options.ResendApiKey) &&
             !string.IsNullOrWhiteSpace(_options.From);
 
-        public async Task SendAsync(string to, string subject, string body)
+        public Task SendAsync(string to, string subject, string body) =>
+            SendAsync(to, subject, body, Array.Empty<EmailAttachment>());
+
+        public async Task SendAsync(string to, string subject, string body, IReadOnlyList<EmailAttachment> attachments)
         {
             if (!IsConfigured)
             {
@@ -48,7 +51,12 @@ namespace ChurchPortal.Services.Implementations
                 From = from,
                 To = [to],
                 Subject = subject,
-                Html = body
+                Html = body,
+                Attachments = attachments.Count == 0
+                    ? null
+                    : attachments
+                        .Select(a => new ResendAttachment { Filename = a.FileName, Content = Convert.ToBase64String(a.Content) })
+                        .ToList()
             };
 
             using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
@@ -126,6 +134,20 @@ namespace ChurchPortal.Services.Implementations
 
             [JsonPropertyName("html")]
             public required string Html { get; set; }
+
+            [JsonPropertyName("attachments")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public List<ResendAttachment>? Attachments { get; set; }
+        }
+
+        private sealed class ResendAttachment
+        {
+            [JsonPropertyName("filename")]
+            public required string Filename { get; set; }
+
+            /// <summary>The file, base64-encoded.</summary>
+            [JsonPropertyName("content")]
+            public required string Content { get; set; }
         }
 
         private sealed class ResendEmailResponse

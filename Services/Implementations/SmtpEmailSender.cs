@@ -17,7 +17,10 @@ namespace ChurchPortal.Services.Implementations
         public bool IsConfigured =>
             !string.IsNullOrWhiteSpace(_options.Host) && !string.IsNullOrWhiteSpace(_options.From);
 
-        public async Task SendAsync(string to, string subject, string body)
+        public Task SendAsync(string to, string subject, string body) =>
+            SendAsync(to, subject, body, Array.Empty<EmailAttachment>());
+
+        public async Task SendAsync(string to, string subject, string body, IReadOnlyList<EmailAttachment> attachments)
         {
             if (!IsConfigured)
             {
@@ -39,6 +42,12 @@ namespace ChurchPortal.Services.Implementations
             {
                 IsBodyHtml = true
             };
+
+            foreach (var file in attachments)
+            {
+                // MailMessage disposes the attachments (and their streams) with the message.
+                message.Attachments.Add(new Attachment(new MemoryStream(file.Content), file.FileName, file.ContentType));
+            }
 
             await client.SendMailAsync(message);
         }

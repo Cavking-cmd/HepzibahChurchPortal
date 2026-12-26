@@ -39,5 +39,11 @@ namespace ChurchPortal.Services.Interfaces
         bool IsConfigured { get; }
 
         Task SendAsync(string to, string subject, string body);
+
+        /// <summary>Sends an HTML email with files attached (for example the monthly reports).</summary>
+        Task SendAsync(string to, string subject, string body, IReadOnlyList<EmailAttachment> attachments);
     }
+
+    /// <summary>A file attached to an email.</summary>
+    public sealed record EmailAttachment(string FileName, byte[] Content, string ContentType);
 }

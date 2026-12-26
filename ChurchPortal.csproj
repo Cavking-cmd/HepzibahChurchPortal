@@ -33,4 +33,9 @@
     <Folder Include="Migrations\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Monthly attendance report recipients; edit this file to change who gets the email. -->
+    <Content Update="MonthlyReports.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
