@@ -21,6 +21,15 @@ namespace ChurchPortal.Core.Entities
 
         public ReimbursementItemType ItemType { get; set; } = ReimbursementItemType.Service;
 
+        // Physical items only: where the item is filed in inventory once the request is approved.
+        /// <summary>Inventory group chosen on the request, e.g. Furniture → Chairs.</summary>
+        public Guid? SubCategoryId { get; set; }
+        public InventorySubCategory? SubCategory { get; set; }
+        /// <summary>How many units this line bought (20 chairs = 20). Each unit gets its own serial number.</summary>
+        public int Quantity { get; set; } = 1;
+        /// <summary>Where the item will be kept, e.g. Auditorium. Its code goes into the serial number.</summary>
+        public string? Location { get; set; }
+
         // Inventory Officer check (physical items only).
         public InventoryVerificationStatus VerificationStatus { get; set; } = InventoryVerificationStatus.NotRequired;
         public Guid? VerifiedBy { get; set; }

@@ -17,6 +17,8 @@ namespace ChurchPortal.Repositories.Implementattions
         {
             return _context.ReimbursementRequests
                 .Include(r => r.Items)
+                .Include(r => r.Items).ThenInclude(i => i.SubCategory).ThenInclude(s => s!.Category)
+                .Include(r => r.Items).ThenInclude(i => i.InventoryItem)
                 .Include(r => r.Receipts)
                 .Include(r => r.History)
                 .Include(r => r.DepartmentRecord)
@@ -29,6 +31,8 @@ namespace ChurchPortal.Repositories.Implementattions
             return _context.ReimbursementRequests
                 .AsNoTracking()
                 .Include(r => r.Items)
+                .Include(r => r.Items).ThenInclude(i => i.SubCategory).ThenInclude(s => s!.Category)
+                .Include(r => r.Items).ThenInclude(i => i.InventoryItem)
                 .Include(r => r.History)
                 .Include(r => r.DepartmentRecord)
                 .AsSplitQuery()

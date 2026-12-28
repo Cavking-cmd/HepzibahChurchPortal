@@ -13,6 +13,12 @@ namespace ChurchPortal.Core.Dtos.Request
         /// <summary>Optional. Only for items that already have a serial number.</summary>
         public string? SerialNumber { get; set; }
         public ReimbursementItemType ItemType { get; set; } = ReimbursementItemType.Service;
+        /// <summary>Physical items: inventory sub-category, e.g. Furniture → Chairs. Required on submit.</summary>
+        public Guid? SubCategoryId { get; set; }
+        /// <summary>Physical items: number of units bought. Defaults to 1.</summary>
+        public int? Quantity { get; set; }
+        /// <summary>Physical items: where they will be kept, e.g. Auditorium. Required on submit.</summary>
+        public string? Location { get; set; }
     }
 
     public class ReimbursementReceiptUploadModel
@@ -112,6 +118,13 @@ namespace ChurchPortal.Core.Dtos.Request
         public string? SerialNumber { get; set; }
         public string? ScreeningNote { get; set; }
         public ReimbursementItemType ItemType { get; set; }
+        public Guid? SubCategoryId { get; set; }
+        /// <summary>e.g. "Furniture → Chairs".</summary>
+        public string? SubCategoryName { get; set; }
+        public int Quantity { get; set; }
+        public string? Location { get; set; }
+        /// <summary>Church serial numbers given when the item was added to inventory, e.g. "HPZ/FUR/CHR/AUD 143-162".</summary>
+        public string? AssetTag { get; set; }
         public InventoryVerificationStatus VerificationStatus { get; set; }
         public string? VerifiedByName { get; set; }
         public DateTime? VerifiedDate { get; set; }

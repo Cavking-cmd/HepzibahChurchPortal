@@ -71,6 +71,13 @@ namespace ChurchPortal.DataContext
             modelBuilder.Entity<ReimbursementItem>(entity =>
             {
                 entity.HasIndex(i => i.VerificationStatus);
+                entity.HasIndex(i => i.SubCategoryId);
+                entity.HasOne(i => i.SubCategory)
+                    .WithMany()
+                    .HasForeignKey(i => i.SubCategoryId)
+                    .OnDelete(DeleteBehavior.SetNull);
+                entity.Property(i => i.Quantity).HasDefaultValue(1);
+                entity.Property(i => i.Location).HasMaxLength(150);
                 // Inventory rows are soft-deleted, so this only matters for a hard delete.
                 entity.HasOne(i => i.InventoryItem)
                     .WithMany()

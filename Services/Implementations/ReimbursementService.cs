@@ -38,6 +38,7 @@ namespace ChurchPortal.Services.Implementations
         public const string ChurchMemberRole = "ChurchMember";
         public const string AccountsOfficerRole = "AccountsOfficer";
         public const string AccountsAdminRole = "AccountsAdmin";
+        public const string AdminRole = "Admin";
         public const string InventoryOfficerRole = "InventoryOfficer";
         public const string PersonalUseLabel = "Personal Use";
 
@@ -108,6 +109,14 @@ namespace ChurchPortal.Services.Implementations
             try
             {
                 var error = ValidateFields(model.PayeeName, model.MinisterInCharge, model.Items, out var items);
+                if (error != null)
+                {
+                    return Fail<ReimbursementRequestDto>(error);
+                }
+
+                // Physical items must point at a real, active inventory group. Drafts may leave it
+                // blank; submitting requires it.
+                error = await CheckItemInventoryDetailsAsync(items, requireAll: false);
                 if (error != null)
                 {
                     return Fail<ReimbursementRequestDto>(error);
@@ -194,6 +203,14 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 var error = ValidateFields(model.PayeeName, model.MinisterInCharge, model.Items, out var items);
+                if (error != null)
+                {
+                    return Fail<ReimbursementRequestDto>(error);
+                }
+
+                // Physical items must point at a real, active inventory group. Drafts may leave it
+                // blank; submitting requires it.
+                error = await CheckItemInventoryDetailsAsync(items, requireAll: false);
                 if (error != null)
                 {
                     return Fail<ReimbursementRequestDto>(error);
@@ -352,6 +369,12 @@ namespace ChurchPortal.Services.Implementations
                 if (!request.Receipts.Any(r => !r.IsDeleted))
                 {
                     return Fail<ReimbursementRequestDto>("Attach at least one invoice or receipt before submitting. A reimbursement is void without a receipt.");
+                }
+
+                var inventoryError = await CheckItemInventoryDetailsAsync(request.Items, requireAll: true);
+                if (inventoryError != null)
+                {
+                    return Fail<ReimbursementRequestDto>(inventoryError);
                 }
 
                 // When inventory verification is switched on, physical items go to the Inventory
@@ -767,6 +790,9 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 await AddHistoryAsync(request, userId, "Approved", fromStatus, ReimbursementStatus.Approved, historyNote);
+
+                // Physical items are filed in inventory now and every unit gets its serial number.
+                var addedToInventory = await AddApprovedItemsToInventoryAsync(request, userId);
                 await QueueNotifyPayeeAsync(
                     request,
                     userId,
@@ -781,6 +807,11 @@ namespace ChurchPortal.Services.Implementations
                 if (direct) auditDetails.Add("Approved directly from Under Review.");
                 if (budget.RequiresOverBudgetJustification) auditDetails.Add($"Over budget. Justification: {justification}");
                 if (inventoryBlock != null) auditDetails.Add($"Inventory override. Reason: {overrideReason}");
+                if (addedToInventory.Count > 0)
+                {
+                    auditDetails.Add("Added to inventory: " + string.Join(", ", addedToInventory.Select(a => $"{a.ItemName} ({a.Serials})")) + ".");
+                }
+
                 await _auditLogRepository.CreateAsync(NewAudit(request.Id, "Approve", userId,
                     auditDetails.Count > 0 ? string.Join(" ", auditDetails) : null));
 
@@ -791,7 +822,13 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 await FlushEmailsAsync();
-                return await BuildResponseAsync(request, "Approved. Payment has not been recorded yet.");
+                var approvedMessage = "Approved. Payment has not been recorded yet.";
+                if (addedToInventory.Count > 0)
+                {
+                    approvedMessage += " Added to inventory: " + string.Join(", ", addedToInventory.Select(a => a.Serials)) + ".";
+                }
+
+                return await BuildResponseAsync(request, approvedMessage);
             }
             catch (Exception ex)
             {
@@ -916,6 +953,136 @@ namespace ChurchPortal.Services.Implementations
             {
                 return Unexpected<ReimbursementRequestDto>(ex, "confirm the payment");
             }
+        }
+
+        // =====================================================================
+        // Inventory: category check and filing approved physical items
+        // =====================================================================
+
+        private sealed record NewInventoryEntry(string ItemName, int Quantity, string Group, string Location, string Serials);
+
+        /// <summary>
+        /// Null when every physical item is filed under an existing, active sub-category. With
+        /// <paramref name="requireAll"/> (on submit), a physical item also needs a sub-category and a location.
+        /// </summary>
+        private async Task<string?> CheckItemInventoryDetailsAsync(IEnumerable<ReimbursementItem> items, bool requireAll)
+        {
+            foreach (var item in items.Where(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical))
+            {
+                var label = $"Item {item.ReferenceNumber} (\"{item.ItemName}\")";
+                if (item.SubCategoryId is not Guid subId)
+                {
+                    if (requireAll)
+                    {
+                        return $"{label}: choose its category and sub-category, for example Furniture → Chairs.";
+                    }
+                }
+                else
+                {
+                    var sub = await _inventoryCategoryRepository.GetSubCategoryAsync(subId);
+                    if (sub?.Category == null || !sub.IsActive || !sub.Category.IsActive)
+                    {
+                        return $"{label}: the category chosen is no longer in use. Choose another.";
+                    }
+                }
+
+                if (requireAll && string.IsNullOrWhiteSpace(item.Location))
+                {
+                    return $"{label}: say where it will be kept, for example Auditorium.";
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// At final approval each physical item not in inventory yet is added under the category,
+        /// quantity and location chosen on the request, and every unit gets its church serial number
+        /// (HPZ/FUR/CHR/AUD 143 ...). All Admin and Accounts Admin users are then told, in the portal and
+        /// by email. Nothing is saved here; the caller's save commits it all together.
+        ///
+        /// Skipped while Inventory Officer verification is switched on: the officer files the item then,
+        /// and adding it here as well would create a duplicate.
+        /// </summary>
+        private async Task<List<NewInventoryEntry>> AddApprovedItemsToInventoryAsync(ReimbursementRequest request, Guid actorId)
+        {
+            var added = new List<NewInventoryEntry>();
+            if (_requireInventoryVerification)
+            {
+                return added;
+            }
+
+            var skipped = new List<string>();
+            var pending = request.Items
+                .Where(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical && i.InventoryItemId == null)
+                .OrderBy(i => i.ReferenceNumber)
+                .ToList();
+
+            foreach (var item in pending)
+            {
+                var sub = item.SubCategoryId is Guid subId ? await _inventoryCategoryRepository.GetSubCategoryAsync(subId) : null;
+                if (sub?.Category == null)
+                {
+                    // Requests submitted before a category was asked for.
+                    skipped.Add(item.ItemName);
+                    continue;
+                }
+
+                var quantity = Math.Clamp(item.Quantity, 1, InventorySerials.MaxUnitsPerRecord);
+                var location = string.IsNullOrWhiteSpace(item.Location) ? "Unassigned" : item.Location.Trim();
+                var inventory = new InventoryItem
+                {
+                    ItemName = item.ItemName,
+                    Category = sub.Category.Name,
+                    SubCategoryId = sub.Id,
+                    SubCategory = sub,
+                    Quantity = quantity,
+                    Location = location,
+                    Condition = ItemCondition.Good,
+                    PurchaseDate = request.RequestDate,
+                    // Value is per unit.
+                    Value = Math.Round(item.Total / quantity, 2, MidpointRounding.AwayFromZero),
+                    SerialNumber = item.SerialNumber,
+                    Description = $"Bought through reimbursement {request.RequestNumber}.",
+                    Custodian = "To be assigned",
+                    LastVerifiedDate = null
+                };
+                await _inventoryItemRepository.CreateAsync(inventory);
+                // Every unit gets its church serial number straight away (HPZ/FUR/CHR/AUD 143 ...).
+                await _inventoryCategoryRepository.SyncSerialsAsync(inventory);
+
+                item.InventoryItemId = inventory.Id;
+                item.InventoryItem = inventory;
+
+                var group = $"{sub.Category.Name} → {sub.Name}";
+                var serials = inventory.AssetTag ?? "(no serial numbers)";
+                added.Add(new NewInventoryEntry(item.ItemName, quantity, group, location, serials));
+                await AddHistoryAsync(request, actorId, "InventoryAdded", null, null,
+                    $"Added {quantity} × \"{item.ItemName}\" to inventory under {group}, kept at {location}. Serial numbers: {serials}.");
+            }
+
+            if (skipped.Count > 0)
+            {
+                await AddHistoryAsync(request, actorId, "InventorySkipped", null, null,
+                    "Not added to inventory because no category was chosen: " + string.Join(", ", skipped.Select(n => $"\"{n}\"")) +
+                    ". Add them from the Inventory page.");
+            }
+
+            if (added.Count > 0)
+            {
+                var admins = (await _userRepository.GetUsersByRoleAsync(AdminRole))
+                    .Concat(await _userRepository.GetUsersByRoleAsync(AccountsAdminRole));
+                var title = added.Count == 1
+                    ? $"New inventory item added: {added[0].ItemName}"
+                    : $"{added.Count} new inventory items added";
+                var message = $"From reimbursement {request.RequestNumber} ({request.PayeeName}). " +
+                    string.Join("; ", added.Select(a =>
+                        $"{a.Quantity} × {a.ItemName} filed under {a.Group} at {a.Location}, serial number{(a.Quantity == 1 ? "" : "s")} {a.Serials}")) + ".";
+                // Everyone with an admin role is told, including the person who approved.
+                await QueueNotifyAsync(admins, actorId, title, message, request.Id, includeActor: true);
+            }
+
+            return added;
         }
 
         // =====================================================================
@@ -1637,6 +1804,19 @@ namespace ChurchPortal.Services.Implementations
                     return $"Item {index + 1}: the serial number is too long.";
                 }
 
+                var physical = item.ItemType == ReimbursementItemType.Physical;
+                var quantity = physical ? item.Quantity ?? 1 : 1;
+                if (quantity < 1 || quantity > InventorySerials.MaxUnitsPerRecord)
+                {
+                    return $"Item {index + 1}: the quantity must be between 1 and {InventorySerials.MaxUnitsPerRecord}.";
+                }
+
+                var location = physical ? NameNormalizer.Clean(item.Location) : string.Empty;
+                if (location.Length > 150)
+                {
+                    return $"Item {index + 1}: the location is too long.";
+                }
+
                 builtItems.Add(new ReimbursementItem
                 {
                     ReferenceNumber = item.ReferenceNumber > 0 ? item.ReferenceNumber : index + 1,
@@ -1651,6 +1831,10 @@ namespace ChurchPortal.Services.Implementations
                     SerialNumber = string.IsNullOrWhiteSpace(serial) ? null : serial,
                     ScreeningNote = null,
                     ItemType = item.ItemType,
+                    // Only physical items are filed in inventory, so only they keep these.
+                    SubCategoryId = physical && item.SubCategoryId is Guid categoryId && categoryId != Guid.Empty ? categoryId : null,
+                    Quantity = quantity,
+                    Location = location.Length == 0 ? null : location,
                     VerificationStatus = InventoryVerificationStatus.NotRequired
                 });
             }
@@ -1814,9 +1998,10 @@ namespace ChurchPortal.Services.Implementations
             }
         }
 
-        private async Task QueueNotifyAsync(IEnumerable<User> users, Guid actorId, string title, string message, Guid requestId)
+        private async Task QueueNotifyAsync(
+            IEnumerable<User> users, Guid actorId, string title, string message, Guid requestId, bool includeActor = false)
         {
-            foreach (var user in users.Where(u => u.Id != actorId).DistinctBy(u => u.Id))
+            foreach (var user in users.Where(u => includeActor || u.Id != actorId).DistinctBy(u => u.Id))
             {
                 await _notificationRepository.CreateAsync(new Notification
                 {
@@ -1981,6 +2166,13 @@ namespace ChurchPortal.Services.Implementations
                         SerialNumber = i.SerialNumber,
                         ScreeningNote = i.ScreeningNote,
                         ItemType = i.ItemType,
+                        SubCategoryId = i.SubCategoryId,
+                        SubCategoryName = i.SubCategory == null
+                            ? null
+                            : i.SubCategory.Category != null ? $"{i.SubCategory.Category.Name} → {i.SubCategory.Name}" : i.SubCategory.Name,
+                        Quantity = i.Quantity,
+                        Location = i.Location,
+                        AssetTag = i.InventoryItem?.AssetTag,
                         VerificationStatus = i.VerificationStatus,
                         VerifiedByName = i.VerifiedByName,
                         VerifiedDate = i.VerifiedDate,
