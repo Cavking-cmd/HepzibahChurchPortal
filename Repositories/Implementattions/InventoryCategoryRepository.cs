@@ -78,7 +78,9 @@ namespace ChurchPortal.Repositories.Implementattions
                 .ToListAsync();
         }
 
-        public Task<string> NextAssetTagAsync(InventorySubCategory sub) => InventoryTagger.NextTagAsync(_context, sub);
+        public Task SyncSerialsAsync(InventoryItem item) => InventorySerials.SyncAsync(_context, item);
+
+        public Task MoveUnitsAsync(InventoryItem from, InventoryItem to) => InventorySerials.MoveUnitsAsync(_context, from, to);
 
         public Task<int> RetagGroupAsync(Guid? categoryId, Guid? subCategoryId) =>
             InventoryTagger.RetagGroupAsync(_context, categoryId, subCategoryId);

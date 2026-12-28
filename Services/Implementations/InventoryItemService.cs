@@ -103,12 +103,12 @@ namespace ChurchPortal.Services.Implementations
                     Description = model.Description,
                     Custodian = model.Custodian,
                     SerialNumber = model.SerialNumber,
-                    LastVerifiedDate = Validator.AsUtc(model.LastVerifiedDate),
-                    // Church asset tag from the item's group, e.g. HPZ-FUR-CHR-012.
-                    AssetTag = await _categoryRepository.NextAssetTagAsync(sub)
+                    LastVerifiedDate = Validator.AsUtc(model.LastVerifiedDate)
                 };
 
                 await _inventoryItemRepository.CreateAsync(item);
+                // One church serial per unit, e.g. HPZ/FUR/CHR/AUD 001 to 142.
+                await _categoryRepository.SyncSerialsAsync(item);
                 await _auditLogRepository.CreateAsync(new AuditLog
                 {
                     EntityName = nameof(InventoryItem),
@@ -166,12 +166,6 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 var oldTag = item.AssetTag;
-                if (item.SubCategoryId != sub.Id || item.AssetTag == null)
-                {
-                    // Filed somewhere else: it takes the next tag in its new group.
-                    item.AssetTag = await _categoryRepository.NextAssetTagAsync(sub);
-                }
-
                 item.ItemName = model.ItemName;
                 item.SubCategoryId = sub.Id;
                 item.Category = sub.Category!.Name;
@@ -185,6 +179,10 @@ namespace ChurchPortal.Services.Implementations
                 item.SerialNumber = model.SerialNumber;
                 item.LastVerifiedDate = Validator.AsUtc(model.LastVerifiedDate);
 
+                // Moved to another sub-category or location: its units get numbers in the new group.
+                // Quantity changed: units are added or taken off.
+                await _categoryRepository.SyncSerialsAsync(item);
+
                 await _inventoryItemRepository.Update(item);
                 await _auditLogRepository.CreateAsync(new AuditLog
                 {
@@ -192,7 +190,7 @@ namespace ChurchPortal.Services.Implementations
                     EntityId = item.Id,
                     Action = "Update",
                     UserId = userId,
-                    Details = oldTag != null && oldTag != item.AssetTag ? $"Asset tag {oldTag} → {item.AssetTag}." : null
+                    Details = oldTag != null && oldTag != item.AssetTag ? $"Serial numbers {oldTag} → {item.AssetTag}." : null
                 });
                 await _unitOfWork.SaveChangesAsync();
 
@@ -240,6 +238,7 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 item.Quantity = (int)after;
+                await _categoryRepository.SyncSerialsAsync(item);
                 var reason = model.Reason?.Trim();
                 await _auditLogRepository.CreateAsync(new AuditLog
                 {
@@ -289,7 +288,10 @@ namespace ChurchPortal.Services.Implementations
                 keep.Quantity = (int)total;
                 foreach (var other in others)
                 {
+                    // Units already labelled in the same group stay with their numbers.
+                    await _categoryRepository.MoveUnitsAsync(other, keep);
                     other.IsDeleted = true;
+                    await _categoryRepository.SyncSerialsAsync(other);
                     if (string.IsNullOrWhiteSpace(keep.SerialNumber) && !string.IsNullOrWhiteSpace(other.SerialNumber))
                     {
                         keep.SerialNumber = other.SerialNumber;
@@ -313,6 +315,7 @@ namespace ChurchPortal.Services.Implementations
                     UserId = userId,
                     Details = $"Merged {others.Count} record(s). Quantity {before} → {keep.Quantity}."
                 });
+                await _categoryRepository.SyncSerialsAsync(keep);
                 await _unitOfWork.SaveChangesAsync();
 
                 return await LoadDtoAsync(keep.Id,
@@ -342,6 +345,8 @@ namespace ChurchPortal.Services.Implementations
                 }
 
                 await _inventoryItemRepository.SoftDeleteAsync(item);
+                item.IsDeleted = true;
+                await _categoryRepository.SyncSerialsAsync(item);
                 await _auditLogRepository.CreateAsync(new AuditLog
                 {
                     EntityName = nameof(InventoryItem),

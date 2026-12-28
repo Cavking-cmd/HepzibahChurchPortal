@@ -269,14 +269,11 @@ namespace ChurchPortal.Services.Implementations
                 var items = await _repository.GetItemsAsync(ids);
                 foreach (var item in items)
                 {
-                    // A moved item gets a tag in its new group (HPZ-<category>-<sub>-NNN).
-                    if (item.SubCategoryId != sub.Id || item.AssetTag == null)
-                    {
-                        item.SubCategoryId = sub.Id;
-                        item.AssetTag = await _repository.NextAssetTagAsync(sub);
-                    }
-
+                    // A moved item's units get serial numbers in its new group (HPZ/<category>/<sub>/<location> NNN).
+                    item.SubCategoryId = sub.Id;
+                    item.SubCategory = sub;
                     item.Category = sub.Category.Name;
+                    await _repository.SyncSerialsAsync(item);
                 }
 
                 await Audit(nameof(InventorySubCategory), sub.Id, "MoveItems", userId,

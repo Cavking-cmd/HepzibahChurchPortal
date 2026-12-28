@@ -39,7 +39,9 @@ builder.Services.AddCors(options =>
     {
         policy.AllowAnyOrigin()
               .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              // Lets the browser read the file name of PDF and Excel downloads.
+              .WithExposedHeaders("Content-Disposition");
     });
 });
 
@@ -110,6 +112,7 @@ builder.Services.AddScoped<IFellowshipCenterService, FellowshipCenterService>();
 builder.Services.AddScoped<IFellowshipAttendanceService, FellowshipAttendanceService>();
 builder.Services.AddScoped<IFellowshipManagementService, FellowshipManagementService>();
 builder.Services.AddScoped<IInventoryItemService, InventoryItemService>();
+builder.Services.AddScoped<IInventorySerialService, InventorySerialService>();
 builder.Services.AddScoped<IAttendanceReportService, AttendanceReportService>();
 builder.Services.AddScoped<IFellowshipReportService, FellowshipReportService>();
 builder.Services.AddScoped<IInventoryReportService, InventoryReportService>();

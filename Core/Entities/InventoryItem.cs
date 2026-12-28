@@ -30,10 +30,13 @@ namespace ChurchPortal.Core.Entities
         public string? SerialNumber { get; set; }
 
         /// <summary>
-        /// Church asset tag built from the item's group, e.g. HPZ-FUR-CHR-001. Given automatically;
-        /// changes if the item is moved to another sub-category. See InventoryTagger.
+        /// Summary of the record's church serial numbers, e.g. "HPZ/FUR/CHR/AUD 001-142" for 142 chairs
+        /// in the Auditorium. Kept up to date automatically from the units; see InventorySerials.
         /// </summary>
         public string? AssetTag { get; set; }
+
+        /// <summary>Each unit with its own serial number (one per item counted in Quantity).</summary>
+        public ICollection<InventoryUnit> Units { get; set; } = new List<InventoryUnit>();
         public required string Description { get; set; }
         public DateTime? LastVerifiedDate { get; set; }
         public required string Custodian { get; set; }

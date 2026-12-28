@@ -7,10 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace ChurchPortal.Services.Interfaces
 {
     /// <summary>
-    /// Church asset tags. Every inventory record gets a tag built from its group, so the tag says
-    /// where it belongs: <c>HPZ-FUR-CHR-001</c> = Hepzibah, Furniture, Chairs, number 1.
-    /// Categories and sub-categories each have a short code (FUR, CHR). Numbers count up within a
-    /// sub-category and are never reused, even after a record is deleted.
+    /// Codes for inventory categories and sub-categories (FUR, CHR), used in the church serial numbers
+    /// built by <see cref="InventorySerials"/>: <c>HPZ/FUR/CHR/AUD 001</c> = Hepzibah, Furniture, Chairs,
+    /// Auditorium, unit 1. Also fills in codes and serials at startup.
     /// </summary>
     public static class InventoryTagger
     {
@@ -94,22 +93,6 @@ namespace ChurchPortal.Services.Interfaces
             return code;
         }
 
-        public static string TagPrefix(string categoryCode, string subCategoryCode) => $"{Prefix}-{categoryCode}-{subCategoryCode}-";
-
-        public static string Tag(string prefix, int number) => prefix + number.ToString("D3");
-
-        /// <summary>The number at the end of a tag, or 0.</summary>
-        public static int NumberOf(string? tag)
-        {
-            if (string.IsNullOrEmpty(tag))
-            {
-                return 0;
-            }
-
-            var dash = tag.LastIndexOf('-');
-            return dash >= 0 && int.TryParse(tag[(dash + 1)..], out var n) ? n : 0;
-        }
-
         /// <summary>Gives the category and sub-category a code if they have none (tracked; does not save).</summary>
         public static async Task EnsureCodesAsync(ChurchPortalDbContext context, InventorySubCategory sub)
         {
@@ -132,64 +115,42 @@ namespace ChurchPortal.Services.Interfaces
         }
 
         /// <summary>
-        /// The next free tag in a sub-category. Counts tags already saved (deleted records included,
-        /// so numbers are never reused) and tags given out earlier in this same unit of work.
-        /// </summary>
-        public static async Task<string> NextTagAsync(ChurchPortalDbContext context, InventorySubCategory sub)
-        {
-            await EnsureCodesAsync(context, sub);
-            var prefix = TagPrefix(sub.Category!.Code!, sub.Code!);
-
-            var saved = await context.InventoryItems
-                .Where(i => i.AssetTag != null && i.AssetTag.StartsWith(prefix))
-                .Select(i => i.AssetTag!)
-                .ToListAsync();
-            var pending = context.ChangeTracker.Entries<InventoryItem>()
-                .Select(e => e.Entity.AssetTag)
-                .Where(t => t != null && t.StartsWith(prefix))
-                .Select(t => t!);
-
-            var max = saved.Concat(pending).Select(NumberOf).DefaultIfEmpty(0).Max();
-            return Tag(prefix, max + 1);
-        }
-
-        /// <summary>
         /// After a category or sub-category code changes (or a sub-category moves to another category),
-        /// rewrites the tags of every record in it with the new codes, keeping their numbers. Tracked; does not save.
+        /// rewrites the serial numbers of every record in it with the new codes, keeping their numbers.
+        /// Tracked; does not save.
         /// </summary>
         public static async Task<int> RetagGroupAsync(ChurchPortalDbContext context, Guid? categoryId, Guid? subCategoryId)
         {
-            var subs = await context.InventorySubCategories
-                .Include(s => s.Category)
-                .Where(s => (subCategoryId != null && s.Id == subCategoryId) || (categoryId != null && s.CategoryId == categoryId))
-                .ToListAsync();
-
-            var changed = 0;
-            foreach (var sub in subs)
+            if (categoryId == null && subCategoryId == null)
             {
-                await EnsureCodesAsync(context, sub);
-                var prefix = TagPrefix(sub.Category!.Code!, sub.Code!);
-                var items = await context.InventoryItems.Where(i => i.SubCategoryId == sub.Id && i.AssetTag != null).ToListAsync();
-                foreach (var item in items)
-                {
-                    var tag = Tag(prefix, NumberOf(item.AssetTag));
-                    if (tag != item.AssetTag)
-                    {
-                        item.AssetTag = tag;
-                        changed++;
-                    }
-                }
+                return 0;
             }
 
-            return changed;
+            var items = await InventorySerials.ItemsInGroupAsync(context, categoryId, subCategoryId, null);
+            return await InventorySerials.RetagAsync(context, items);
         }
 
         /// <summary>
-        /// Startup: gives every category and sub-category a code and every inventory record a tag if it
-        /// has none, in display order (category, sub-category, then item name and location). Safe to run
-        /// on every start; it only fills gaps.
+        /// Startup: gives every category and sub-category a code if it has none, and gives every
+        /// inventory record its unit serial numbers (HPZ/FUR/CHR/AUD 001 ...) if it does not have them
+        /// yet, in display order (category, sub-category, location, then item name). Safe to run on every
+        /// start; after the first run it only fills gaps. Never stops the app from starting.
         /// </summary>
         public static async Task EnsureAsync(ChurchPortalDbContext context, ILogger logger)
+        {
+            try
+            {
+                await FillCodesAndSerialsAsync(context, logger);
+            }
+            catch (Exception ex)
+            {
+                // Most likely the database has not been updated yet (dotnet ef database update).
+                logger.LogError(ex, "Inventory serial numbers could not be filled in at startup. Has the latest migration been applied?");
+                context.ChangeTracker.Clear();
+            }
+        }
+
+        private static async Task FillCodesAndSerialsAsync(ChurchPortalDbContext context, ILogger logger)
         {
             var categories = await context.InventoryCategories
                 .Include(c => c.SubCategories)
@@ -216,37 +177,45 @@ namespace ChurchPortal.Services.Interfaces
                 }
             }
 
-            var untagged = await context.InventoryItems
+            // Records not on the serial system yet: old "HPZ-FUR-CHR-001" tags, or no tag at all.
+            var pending = await context.InventoryItems
                 .Include(i => i.SubCategory!)
                 .ThenInclude(s => s.Category)
-                .Where(i => !i.IsDeleted && i.AssetTag == null && i.SubCategoryId != null)
+                .Where(i => !i.IsDeleted && i.SubCategoryId != null &&
+                            (i.AssetTag == null || !i.AssetTag.StartsWith(Prefix + "/")))
                 .ToListAsync();
 
-            if (codesAdded == 0 && untagged.Count == 0)
+            if (codesAdded > 0)
+            {
+                await context.SaveChangesAsync();
+            }
+
+            if (pending.Count == 0)
             {
                 return;
             }
 
-            var nextNumber = new Dictionary<string, int>();
-            var existingTags = await context.InventoryItems.Where(i => i.AssetTag != null).Select(i => i.AssetTag!).ToListAsync();
-
-            foreach (var item in untagged
+            var ordered = pending
                 .OrderBy(i => i.SubCategory!.Category!.SortOrder).ThenBy(i => i.SubCategory!.Category!.Name)
                 .ThenBy(i => i.SubCategory!.SortOrder).ThenBy(i => i.SubCategory!.Name)
-                .ThenBy(i => i.ItemName).ThenBy(i => i.Location).ThenBy(i => i.CreatedDate))
-            {
-                var prefix = TagPrefix(item.SubCategory!.Category!.Code!, item.SubCategory.Code!);
-                if (!nextNumber.TryGetValue(prefix, out var n))
-                {
-                    n = existingTags.Where(t => t.StartsWith(prefix)).Select(NumberOf).DefaultIfEmpty(0).Max() + 1;
-                }
+                .ThenBy(i => InventorySerials.NormalizeLocation(i.Location))
+                .ThenBy(i => i.ItemName).ThenBy(i => i.CreatedDate)
+                .ToList();
 
-                item.AssetTag = Tag(prefix, n);
-                nextNumber[prefix] = n + 1;
+            // Saved in batches so a big inventory does not build one huge transaction.
+            var done = 0;
+            foreach (var item in ordered)
+            {
+                await InventorySerials.SyncAsync(context, item);
+                done++;
+                if (done % 50 == 0)
+                {
+                    await context.SaveChangesAsync();
+                }
             }
 
             await context.SaveChangesAsync();
-            logger.LogInformation("Inventory tags: {Codes} codes and {Tags} asset tags added.", codesAdded, untagged.Count);
+            logger.LogInformation("Inventory serials: {Codes} codes added; {Records} records given unit serial numbers.", codesAdded, done);
         }
     }
 }

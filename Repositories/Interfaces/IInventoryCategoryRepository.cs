@@ -19,8 +19,14 @@ namespace ChurchPortal.Repositories.Interfaces
         /// <summary>Tracked inventory records with the given ids.</summary>
         Task<List<InventoryItem>> GetItemsAsync(IReadOnlyCollection<Guid> ids);
 
-        /// <summary>Next free asset tag in this sub-category (gives it and its category a code if missing).</summary>
-        Task<string> NextAssetTagAsync(InventorySubCategory sub);
+        /// <summary>
+        /// Gives the record one serial number per unit (HPZ/FUR/CHR/AUD 001 ...) and keeps them in step
+        /// with its quantity, sub-category and location. Call after changing a record, before saving.
+        /// </summary>
+        Task SyncSerialsAsync(InventoryItem item);
+
+        /// <summary>Moves units from one record to another in the same group (used when merging).</summary>
+        Task MoveUnitsAsync(InventoryItem from, InventoryItem to);
 
         /// <summary>Rewrites tags in a category or sub-category after its code changed; numbers are kept.</summary>
         Task<int> RetagGroupAsync(Guid? categoryId, Guid? subCategoryId);

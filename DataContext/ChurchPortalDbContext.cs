@@ -28,6 +28,8 @@ namespace ChurchPortal.DataContext
         public DbSet<Pastor> Pastors { get; set; }
         public DbSet<InventoryCategory> InventoryCategories { get; set; }
         public DbSet<InventorySubCategory> InventorySubCategories { get; set; }
+        public DbSet<InventoryUnit> InventoryUnits { get; set; }
+        public DbSet<InventoryLocation> InventoryLocations { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -143,12 +145,35 @@ namespace ChurchPortal.DataContext
             modelBuilder.Entity<InventoryItem>(entity =>
             {
                 entity.HasIndex(i => i.SubCategoryId);
-                entity.Property(i => i.AssetTag).HasMaxLength(40);
-                entity.HasIndex(i => i.AssetTag).IsUnique();
+                // A summary of the unit serials (e.g. "HPZ/FUR/CHR/AUD 001-142"); the units hold the real numbers.
+                entity.Property(i => i.AssetTag).HasMaxLength(200);
+                entity.HasIndex(i => i.AssetTag);
                 entity.HasOne(i => i.SubCategory)
                     .WithMany(s => s.Items)
                     .HasForeignKey(i => i.SubCategoryId)
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<InventoryUnit>(entity =>
+            {
+                entity.Property(u => u.Prefix).HasMaxLength(40).IsRequired();
+                entity.Property(u => u.SerialNumber).HasMaxLength(50).IsRequired();
+                entity.HasIndex(u => new { u.Prefix, u.Number });
+                entity.HasIndex(u => u.SerialNumber);
+                entity.HasIndex(u => u.InventoryItemId);
+                entity.HasOne(u => u.InventoryItem)
+                    .WithMany(i => i.Units)
+                    .HasForeignKey(u => u.InventoryItemId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<InventoryLocation>(entity =>
+            {
+                entity.Property(l => l.Name).HasMaxLength(150).IsRequired();
+                entity.Property(l => l.NormalizedName).HasMaxLength(150).IsRequired();
+                entity.Property(l => l.Code).HasMaxLength(8).IsRequired();
+                entity.HasIndex(l => l.NormalizedName).IsUnique();
+                entity.HasIndex(l => l.Code).IsUnique();
             });
 
             modelBuilder.Entity<FellowshipCenter>(entity =>

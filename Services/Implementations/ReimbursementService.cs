@@ -1061,7 +1061,7 @@ namespace ChurchPortal.Services.Implementations
                     ItemName = model.ItemName.Trim(),
                     Category = subCategory.Category.Name,
                     SubCategoryId = subCategory.Id,
-                    AssetTag = await _inventoryCategoryRepository.NextAssetTagAsync(subCategory),
+                    SubCategory = subCategory,
                     Quantity = model.Quantity,
                     Location = model.Location.Trim(),
                     Condition = model.Condition,
@@ -1073,6 +1073,8 @@ namespace ChurchPortal.Services.Implementations
                     LastVerifiedDate = now
                 };
                 await _inventoryItemRepository.CreateAsync(inventory);
+                // The new stock gets its church serial numbers straight away (HPZ/OFC/PRN/OFF 001 ...).
+                await _inventoryCategoryRepository.SyncSerialsAsync(inventory);
 
                 var names = await _userRepository.GetDisplayNamesAsync([userId]);
                 var officerName = names.TryGetValue(userId, out var n) ? n : "the Inventory Officer";
