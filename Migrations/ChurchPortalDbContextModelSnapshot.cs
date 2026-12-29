@@ -1011,7 +1011,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("11111111-1111-1111-1111-111111111111"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5381),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3687),
                             Description = "Full access to church records, excluding Accounts Payable",
                             IsDeleted = false,
                             Name = "Admin"
@@ -1019,7 +1019,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("22222222-2222-2222-2222-222222222222"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5384),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3697),
                             Description = "Manages Services and Attendance records",
                             IsDeleted = false,
                             Name = "AttendanceOfficer"
@@ -1027,7 +1027,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("33333333-3333-3333-3333-333333333333"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5386),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3702),
                             Description = "Records weekly attendance for the one House Fellowship centre assigned to them",
                             IsDeleted = false,
                             Name = "FellowshipOfficer"
@@ -1035,7 +1035,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("cccccccc-cccc-cccc-cccc-cccccccccccc"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5387),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3707),
                             Description = "Oversees all House Fellowship centres: officer assignments, attendance and reports",
                             IsDeleted = false,
                             Name = "FellowshipAdmin"
@@ -1043,7 +1043,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("44444444-4444-4444-4444-444444444444"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5388),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3711),
                             Description = "Manages InventoryItem records",
                             IsDeleted = false,
                             Name = "InventoryOfficer"
@@ -1051,7 +1051,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("55555555-5555-5555-5555-555555555555"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5389),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3714),
                             Description = "Read-only access (retired)",
                             IsDeleted = false,
                             Name = "Viewer"
@@ -1059,7 +1059,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("66666666-6666-6666-6666-666666666666"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5390),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3732),
                             Description = "Submits and tracks personal reimbursement requests",
                             IsDeleted = false,
                             Name = "ChurchMember"
@@ -1067,7 +1067,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("77777777-7777-7777-7777-777777777777"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5398),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3736),
                             Description = "Reviews reimbursement requests and forwards them for final approval",
                             IsDeleted = false,
                             Name = "AccountsOfficer"
@@ -1075,7 +1075,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5399),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3739),
                             Description = "Full access to all church records and Accounts Payable, including final approval and payment confirmation",
                             IsDeleted = false,
                             Name = "AccountsAdmin"
@@ -1083,7 +1083,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 737, DateTimeKind.Utc).AddTicks(5400),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 302, DateTimeKind.Utc).AddTicks(3744),
                             Description = "Retired. Pastors are now name records used on services, not a login role.",
                             IsDeleted = false,
                             Name = "Pastor"
@@ -1190,12 +1190,12 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("99999999-9999-9999-9999-999999999999"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 839, DateTimeKind.Utc).AddTicks(2314),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 684, DateTimeKind.Utc).AddTicks(7706),
                             Email = "admin@churchportal.local",
                             EmailVerified = false,
                             IsDeleted = false,
                             IsSelfRegistered = false,
-                            Password = "$2a$11$g0Z0V1D8OSpfGM.ASXYteOuuVLULAPc8LA9nbdO80rpkOaUKpd1Ue"
+                            Password = "$2a$11$ar1CgkSnDi7beqQmRMeV1.2Hd9WNxQxSQIoPZN2XRryh9MOanaGrK"
                         });
                 });
 
@@ -1271,7 +1271,7 @@ namespace ChurchPortal.Migrations
                         new
                         {
                             Id = new Guid("88888888-8888-8888-8888-888888888888"),
-                            CreatedDate = new DateTime(2026, 12, 28, 17, 56, 57, 839, DateTimeKind.Utc).AddTicks(2418),
+                            CreatedDate = new DateTime(2026, 12, 29, 22, 35, 38, 684, DateTimeKind.Utc).AddTicks(7970),
                             IsDeleted = false,
                             RoleId = new Guid("11111111-1111-1111-1111-111111111111"),
                             UserId = new Guid("99999999-9999-9999-9999-999999999999")

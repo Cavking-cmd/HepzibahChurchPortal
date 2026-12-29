@@ -408,13 +408,15 @@ namespace ChurchPortal.Services.Implementations
                     ReimbursementStatus.UnderReview,
                     resubmission ? "Corrected and resubmitted for review." : "Submitted for review.");
 
-                var officers = await _userRepository.GetUsersByRoleAsync(AccountsOfficerRole);
-                await QueueNotifyAsync(
-                    officers,
+                // Accounts Officers, Admins and the Accounts Admin all hear about every new request.
+                await QueueNotifyAccountsStaffAsync(
+                    request,
                     userId,
-                    $"Reimbursement {request.RequestNumber} ready for review",
-                    $"{request.PayeeName} {(resubmission ? "resubmitted" : "submitted")} {FormatMoney(request.TotalAmount)} ({request.Department}).",
-                    request.Id);
+                    $"{(resubmission ? "Reimbursement resubmitted" : "New reimbursement")}: {request.RequestNumber}",
+                    $"{request.PayeeName} {(resubmission ? "resubmitted" : "submitted")} a reimbursement of {FormatMoney(request.TotalAmount)} " +
+                    $"for {request.Department}. It is waiting for review.",
+                    // On a resubmission the officer who reviewed it before needs to hear too.
+                    skipReviewer: false);
 
                 if (toVerify.Count > 0)
                 {
@@ -803,6 +805,15 @@ namespace ChurchPortal.Services.Implementations
                     userId,
                     $"Reimbursement {request.RequestNumber} approved",
                     $"{request.PayeeName}'s request was approved for {FormatMoney(approvedAmount)} and is awaiting payment.");
+                var approvedStaffMessage = $"{request.PayeeName}'s reimbursement for {request.Department} was approved for {FormatMoney(approvedAmount)}. " +
+                    "It is now waiting for payment.";
+                if (addedToInventory.Count > 0)
+                {
+                    approvedStaffMessage += " Added to inventory: " +
+                        string.Join("; ", addedToInventory.Select(a => $"{a.Quantity} × {a.ItemName} ({a.Serials})")) + ".";
+                }
+
+                await QueueNotifyAccountsStaffAsync(request, userId, $"Reimbursement {request.RequestNumber} approved", approvedStaffMessage);
                 var auditDetails = new List<string>();
                 if (direct) auditDetails.Add("Approved directly from Under Review.");
                 if (budget.RequiresOverBudgetJustification) auditDetails.Add($"Over budget. Justification: {justification}");
@@ -820,6 +831,9 @@ namespace ChurchPortal.Services.Implementations
                 {
                     return Fail<ReimbursementRequestDto>(saveError);
                 }
+
+                // Read inventory back from the database to make sure every physical item really made it in.
+                await CheckInventoryAfterApprovalAsync(request, userId);
 
                 await FlushEmailsAsync();
                 var approvedMessage = "Approved. Payment has not been recorded yet.";
@@ -938,6 +952,12 @@ namespace ChurchPortal.Services.Implementations
                     userId,
                     $"Reimbursement {request.RequestNumber} paid",
                     $"{request.PayeeName}'s reimbursement of {FormatMoney(amount)} was paid.");
+                await QueueNotifyAccountsStaffAsync(
+                    request,
+                    userId,
+                    $"Reimbursement {request.RequestNumber} paid",
+                    $"{request.PayeeName}'s reimbursement for {request.Department} was paid: {FormatMoney(amount)} via {request.PaymentMethod}." +
+                    (string.IsNullOrWhiteSpace(request.PaymentReference) ? "" : $" Reference {request.PaymentReference}."));
                 await _auditLogRepository.CreateAsync(NewAudit(request.Id, "ConfirmPayment", userId, note));
 
                 var saveError = await TrySaveAsync();
@@ -1995,6 +2015,81 @@ namespace ChurchPortal.Services.Implementations
             if (reviewer != null)
             {
                 await QueueNotifyAsync([reviewer], actorId, title, message, request.Id);
+            }
+        }
+
+        /// <summary>
+        /// Tells every Accounts Officer, Admin and Accounts Admin, in the portal and by email. The person who
+        /// acted, the member and the reviewing officer are left out: they get their own message.
+        /// </summary>
+        private async Task QueueNotifyAccountsStaffAsync(
+            ReimbursementRequest request, Guid actorId, string title, string message, bool skipReviewer = true)
+        {
+            var staff = (await _userRepository.GetUsersByRoleAsync(AccountsOfficerRole))
+                .Concat(await _userRepository.GetUsersByRoleAsync(AdminRole))
+                .Concat(await _userRepository.GetUsersByRoleAsync(AccountsAdminRole))
+                .Where(u => u.Id != request.PayeeUserId && !(skipReviewer && u.Id == request.ReviewedBy));
+            await QueueNotifyAsync(staff, actorId, title, message, request.Id);
+        }
+
+        /// <summary>
+        /// After an approval is saved, checks the database for each physical item's inventory record and its
+        /// serial numbers. Anything missing (no category chosen, or a record without serials) is emailed to
+        /// the Admins and Accounts Admin so it can be added by hand. Skipped while Inventory Officer
+        /// verification is on, because the officer files items then.
+        /// </summary>
+        private async Task CheckInventoryAfterApprovalAsync(ReimbursementRequest request, Guid actorId)
+        {
+            if (_requireInventoryVerification)
+            {
+                return;
+            }
+
+            var problems = new List<string>();
+            foreach (var item in request.Items.Where(i => !i.IsDeleted && i.ItemType == ReimbursementItemType.Physical))
+            {
+                if (item.InventoryItemId is not Guid inventoryId)
+                {
+                    problems.Add($"\"{item.ItemName}\" was not added to inventory (no category was chosen)");
+                    continue;
+                }
+
+                var saved = await _inventoryItemRepository.CheckAsync(i => i.Id == inventoryId && !i.IsDeleted);
+                if (!saved)
+                {
+                    problems.Add($"\"{item.ItemName}\" has no inventory record");
+                    continue;
+                }
+
+                var hasSerials = await _inventoryItemRepository.CheckAsync(i =>
+                    i.Id == inventoryId && i.AssetTag != null && i.Units.Any(u => !u.IsDeleted));
+                if (!hasSerials)
+                {
+                    problems.Add($"\"{item.ItemName}\" is in inventory but has no serial numbers");
+                }
+            }
+
+            if (problems.Count == 0)
+            {
+                return;
+            }
+
+            _logger.LogWarning("Inventory check after approving {RequestNumber}: {Problems}", request.RequestNumber, string.Join("; ", problems));
+            var admins = (await _userRepository.GetUsersByRoleAsync(AdminRole))
+                .Concat(await _userRepository.GetUsersByRoleAsync(AccountsAdminRole));
+            await QueueNotifyAsync(
+                admins,
+                actorId,
+                $"Check inventory for {request.RequestNumber}",
+                $"{request.RequestNumber} ({request.PayeeName}) was approved, but: {string.Join("; ", problems)}. " +
+                "Please add or fix these on the Inventory page.",
+                request.Id,
+                includeActor: true);
+
+            var saveError = await TrySaveAsync();
+            if (saveError != null)
+            {
+                _logger.LogWarning("Could not save the inventory-check notifications for {RequestNumber}: {Error}", request.RequestNumber, saveError);
             }
         }
 
