@@ -26,12 +26,12 @@
     "Enabled": true,
     "Recipients": [
       "obaloluwaadenekan24@gmail.com",
-      //"ebunaiku@yahoo.co.uk",
-      //"rccghephzibahw@gmail.com"
+      "ebunaiku@yahoo.co.uk",
+      "rccghephzibahw@gmail.com"
     ],
     "Attachments": "xlsx",
     "SendOnDay": 2,
-    "SendAtHour": "06:49",
+    "SendAtHour": 7,
     "TimeZone": "America/Winnipeg",
     "IncludeHouseFellowship": true,
     "SubjectPrefix": "RCCG Hephzibah Parish"
