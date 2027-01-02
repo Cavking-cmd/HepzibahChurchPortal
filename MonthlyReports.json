@@ -30,7 +30,7 @@
     ],
     "Attachments": "pdf",
     "SendOnDay": 2,
-    "SendAtHour": 8,
+    "SendAtHour": "06:40",
     "TimeZone": "America/Winnipeg",
     "IncludeHouseFellowship": true,
     "SubjectPrefix": "RCCG Hephzibah Parish"
