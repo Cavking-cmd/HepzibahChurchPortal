@@ -7,14 +7,14 @@ using Microsoft.Extensions.Options;
 namespace ChurchPortal.Services.Implementations
 {
     /// <summary>
-    /// Emails last month's attendance report once a month. It checks every hour; once the day and
-    /// hour in MonthlyReports.json have passed and last month has not been emailed yet, it sends it.
+    /// Emails last month's attendance report once a month. It checks every 5 minutes; once the day and
+    /// time in MonthlyReports.json have passed and last month has not been emailed yet, it sends it.
     /// If the server was asleep at that moment (Render's free plan sleeps when idle), the report goes
     /// out the next time the server is awake. Only the most recent finished month is ever sent.
     /// </summary>
     public class MonthlyReportWorker : BackgroundService
     {
-        private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(1);
+        private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(5);
         private static readonly TimeSpan FirstCheckAfter = TimeSpan.FromMinutes(2);
 
         private readonly IServiceScopeFactory _scopes;
@@ -48,7 +48,7 @@ namespace ChurchPortal.Services.Implementations
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "The monthly attendance report check failed; it will try again in an hour.");
+                    _logger.LogError(ex, "The monthly attendance report check failed; it will try again in 5 minutes.");
                 }
 
                 try
@@ -79,8 +79,7 @@ namespace ChurchPortal.Services.Implementations
             var zone = MonthlyAttendanceReportService.Zone(options.TimeZone);
             var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone);
             var sendDay = Math.Clamp(options.SendOnDay, 1, 28);
-            var sendHour = Math.Clamp(options.SendAtHour, 0, 23);
-            var dueFrom = new DateTime(now.Year, now.Month, sendDay, sendHour, 0, 0);
+            var dueFrom = new DateTime(now.Year, now.Month, sendDay).Add(options.SendAtTime());
             if (now < dueFrom)
             {
                 return;

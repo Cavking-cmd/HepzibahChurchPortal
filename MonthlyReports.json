@@ -11,8 +11,8 @@
 //                           "xlsx" = Excel only
 //                           "both" = PDF and Excel
 //   SendOnDay               Day of the month to send (1-28). 1 = the 1st.
-//   SendAtHour              Hour (0-23, Winnipeg time) from which it is sent.
-//                           A whole number only: 6 works, "06:45" stops the report.
+//   SendAtHour              Time (Winnipeg time) from which it is sent: a whole hour
+//                           such as 8, or hours and minutes in quotes such as "08:20".
 //   IncludeHouseFellowship  true = add the House Fellowship summary.
 //   Enabled                 false = stop the automatic email.
 //
@@ -32,7 +32,7 @@
     ],
     "Attachments": "xlsx",
     "SendOnDay": 2,
-    "SendAtHour": 7,
+    "SendAtHour": "08:20",
     "TimeZone": "America/Winnipeg",
     "IncludeHouseFellowship": true,
     "SubjectPrefix": "RCCG Hephzibah Parish"

@@ -19,8 +19,31 @@ namespace ChurchPortal.Services.Interfaces
         /// <summary>Day of the month to send last month's report (1-28).</summary>
         public int SendOnDay { get; set; } = 1;
 
-        /// <summary>Hour of the day (0-23, church time zone) from which the report is sent.</summary>
-        public int SendAtHour { get; set; } = 8;
+        /// <summary>
+        /// Time of day (church time zone) from which the report is sent: a whole hour such as 8, or
+        /// hours and minutes such as "08:20". Anything unreadable falls back to 8:00.
+        /// </summary>
+        public string SendAtHour { get; set; } = "8";
+
+        /// <summary>SendAtHour as a time of day. Accepts 8, "8", "8:20" or "08:20".</summary>
+        public TimeSpan SendAtTime()
+        {
+            var text = SendAtHour?.Trim() ?? string.Empty;
+            if (int.TryParse(text, out var hour))
+            {
+                return new TimeSpan(Math.Clamp(hour, 0, 23), 0, 0);
+            }
+
+            var parts = text.Split(':');
+            if (parts.Length == 2 &&
+                int.TryParse(parts[0], out var h) && h is >= 0 and <= 23 &&
+                int.TryParse(parts[1], out var m) && m is >= 0 and <= 59)
+            {
+                return new TimeSpan(h, m, 0);
+            }
+
+            return new TimeSpan(8, 0, 0);
+        }
 
         public string TimeZone { get; set; } = "America/Winnipeg";
 
