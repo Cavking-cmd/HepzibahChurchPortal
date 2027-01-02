@@ -12,6 +12,7 @@
 //                           "both" = PDF and Excel
 //   SendOnDay               Day of the month to send (1-28). 1 = the 1st.
 //   SendAtHour              Hour (0-23, Winnipeg time) from which it is sent.
+//                           A whole number only: 6 works, "06:45" stops the report.
 //   IncludeHouseFellowship  true = add the House Fellowship summary.
 //   Enabled                 false = stop the automatic email.
 //
@@ -24,13 +25,13 @@
   "MonthlyReports": {
     "Enabled": true,
     "Recipients": [
-      "obaloluwaadenekan@gmail.com",
-      "ebunaiku@yahoo.co.uk",
-      "rccghephzibahw@gmail.com"
+      "obaloluwaadenekan24@gmail.com",
+      //"ebunaiku@yahoo.co.uk",
+      //"rccghephzibahw@gmail.com"
     ],
-    "Attachments": "pdf",
+    "Attachments": "xlsx",
     "SendOnDay": 2,
-    "SendAtHour": "06:45",
+    "SendAtHour": "06:49",
     "TimeZone": "America/Winnipeg",
     "IncludeHouseFellowship": true,
     "SubjectPrefix": "RCCG Hephzibah Parish"
