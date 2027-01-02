@@ -24,11 +24,12 @@
   "MonthlyReports": {
     "Enabled": true,
     "Recipients": [
-      // "pastor@example.com",
-      // "secretary@example.com"
+      "obaloluwaadenekan@gmail.com",
+      "ebunaiku@yahoo.co.uk",
+      "rccghephzibahw@gmail.com"
     ],
     "Attachments": "pdf",
-    "SendOnDay": 1,
+    "SendOnDay": 2,
     "SendAtHour": 8,
     "TimeZone": "America/Winnipeg",
     "IncludeHouseFellowship": true,
